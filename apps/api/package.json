@@ -1,0 +1,52 @@
+{
+  "name": "@oh-my-kno/api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "nest start --watch",
+    "build": "nest build",
+    "start": "node dist/src/main.js",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "openapi:generate": "OPENAPI_GENERATION=true tsx src/scripts/generate-openapi.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx src/database/migrate.ts",
+    "db:studio": "drizzle-kit studio",
+    "test:unit": "vitest run --config vitest.config.ts",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/platform-express": "^11.1.0",
+    "@nestjs/swagger": "^11.1.0",
+    "drizzle-orm": "^0.41.0",
+    "nestjs-zod": "^5.6.0",
+    "pg": "^8.14.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.24.0",
+    "@nestjs/cli": "^11.0.6",
+    "@nestjs/testing": "^11.1.0",
+    "@swc/cli": "^0.6.0",
+    "@swc/core": "^1.11.18",
+    "@testcontainers/postgresql": "^10.22.0",
+    "@types/express": "^5.0.1",
+    "@types/node": "^22.14.0",
+    "@types/pg": "^8.11.13",
+    "@types/supertest": "^6.0.3",
+    "drizzle-kit": "^0.30.6",
+    "eslint": "^9.24.0",
+    "eslint-config-prettier": "^10.1.2",
+    "globals": "^16.0.0",
+    "supertest": "^7.1.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.29.0",
+    "unplugin-swc": "^1.5.5",
+    "vitest": "^3.1.1"
+  }
+}

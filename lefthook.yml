@@ -1,0 +1,15 @@
+pre-commit:
+  parallel: true
+  commands:
+    prettier:
+      glob: '*.{ts,tsx,js,jsx,mjs,cjs,json,yml,yaml,md,css}'
+      run: pnpm exec prettier --check --ignore-unknown {staged_files}
+    eslint-api:
+      root: 'apps/api/'
+      glob: '*.{ts,tsx,js,mjs,cjs}'
+      run: pnpm exec eslint {staged_files}
+    eslint-web:
+      root: 'apps/web/'
+      glob: '*.{ts,tsx,js,mjs,cjs}'
+      exclude: 'src/lib/api/schema\.d\.ts'
+      run: pnpm exec eslint {staged_files}

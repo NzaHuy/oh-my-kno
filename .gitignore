@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build & caches
+.turbo/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment files (keep .env.example committed)
+.env
+.env.local
+.env.*.local
+
+# Local-only documentation & AI/skill tooling
+docs/
+GLOSSARY.md
+GLOSSARY-MAP.md
+.agents/
+.skills/
+.claude/
+.cursor/
+.cursorrules
+.gemini/
+.codex/
+.windsurf/
+.windsurfrules
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+skills-lock.json
+
+# Editor
+.vscode/
+
+# OS & logs
+.DS_Store
+*.log
+npm-debug.log*
+pnpm-debug.log*
