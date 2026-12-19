@@ -4,15 +4,15 @@ import path from 'node:path';
 export const STICKY_MARKER = '<!-- oh-my-kno-pr-gate -->';
 const COVERAGE_THRESHOLD = 80;
 
-const JOB_LABELS = [
-  { id: 'changes', label: 'Detect Changed Scope' },
-  { id: 'quality', label: 'Quality (lint, format, typecheck)' },
-  { id: 'openapi-sync', label: 'OpenAPI Contract Sync' },
-  { id: 'api-db-and-tests', label: 'API DB Drift, Migrations & Tests' },
-  { id: 'web-build-and-budget', label: 'Web Build, Tests & Bundle Budget' },
-  { id: 'gitleaks', label: 'Security: Gitleaks Secret Scan' },
-  { id: 'semgrep', label: 'Security: Semgrep CE SAST' },
-  { id: 'sca-and-trivy', label: 'Security: SCA (pnpm audit, OSV, Trivy)' },
+const TRACKED_JOBS = [
+  'changes',
+  'quality',
+  'openapi-sync',
+  'api-db-and-tests',
+  'web-build-and-budget',
+  'gitleaks',
+  'semgrep',
+  'sca-and-trivy',
 ];
 
 function formatJobStatus(result) {
@@ -41,6 +41,23 @@ function readJsonIfExists(filePath) {
   }
 }
 
+function formatTestResultsRow(name, report, jobResult) {
+  if (!report || typeof report.numTotalTests !== 'number') {
+    const status =
+      jobResult && jobResult !== 'skipped'
+        ? `${formatJobStatus(jobResult)} (no report)`
+        : 'SKIPPED';
+    return `| \`${name}\` | — | — | — | — | ${status} |`;
+  }
+
+  const passed = Number(report.numPassedTests ?? 0);
+  const skipped = Number(report.numPendingTests ?? 0) + Number(report.numTodoTests ?? 0);
+  const failed = Number(report.numFailedTests ?? 0);
+  const total = Number(report.numTotalTests ?? passed + skipped + failed);
+  const status = failed > 0 ? 'FAIL' : 'PASS';
+  return `| \`${name}\` | ${passed} | ${skipped} | ${failed} | ${total} | ${status} |`;
+}
+
 function formatCoverageRow(name, summary, jobResult) {
   if (!summary?.total) {
     const status =
@@ -60,28 +77,18 @@ function formatCoverageRow(name, summary, jobResult) {
 
 export function buildSummaryMarkdown({ needs, artifactsDir, runUrl, commitSha }) {
   const shortSha = (commitSha ?? '').slice(0, 7) || 'unknown';
-  const failedJobs = JOB_LABELS.filter((job) => {
-    const result = needs[job.id]?.result;
+  const failedJobIds = TRACKED_JOBS.filter((jobId) => {
+    const result = needs[jobId]?.result;
     return result && result !== 'success' && result !== 'skipped';
   });
-  const overallBadge = failedJobs.length === 0 ? 'PASSED' : 'FAILED';
+  const overallBadge = failedJobIds.length === 0 ? 'PASSED' : 'FAILED';
 
-  const lines = [
-    STICKY_MARKER,
-    `## Tier 1 PR Gate — ${overallBadge}`,
-    '',
-    `Commit: \`${shortSha}\` · [View workflow run](${runUrl})`,
-    '',
-    '### Checks',
-    '',
-    '| Gate | Status |',
-    '| :--- | :--- |',
-  ];
-
-  for (const job of JOB_LABELS) {
-    lines.push(`| ${job.label} | ${formatJobStatus(needs[job.id]?.result)} |`);
-  }
-
+  const apiTestResults = readJsonIfExists(
+    path.join(artifactsDir, 'coverage-api', 'test-results.json'),
+  );
+  const webTestResults = readJsonIfExists(
+    path.join(artifactsDir, 'coverage-web', 'test-results.json'),
+  );
   const apiCoverage = readJsonIfExists(
     path.join(artifactsDir, 'coverage-api', 'coverage-summary.json'),
   );
@@ -89,63 +96,36 @@ export function buildSummaryMarkdown({ needs, artifactsDir, runUrl, commitSha })
     path.join(artifactsDir, 'coverage-web', 'coverage-summary.json'),
   );
 
-  lines.push(
+  const apiJobResult = needs['api-db-and-tests']?.result;
+  const webJobResult = needs['web-build-and-budget']?.result;
+
+  const lines = [
+    STICKY_MARKER,
+    `## Tier 1 PR Gate — ${overallBadge}`,
+    '',
+    `Commit: \`${shortSha}\` · [View workflow run](${runUrl})`,
+    '',
+    '### Test Results',
+    '',
+    '| App | Passed | Skipped | Failed | Total | Status |',
+    '| :--- | ---: | ---: | ---: | ---: | :--- |',
+    formatTestResultsRow('@oh-my-kno/api', apiTestResults, apiJobResult),
+    formatTestResultsRow('@oh-my-kno/web', webTestResults, webJobResult),
     '',
     `### Test Coverage (Minimum ${COVERAGE_THRESHOLD}%)`,
     '',
     '| App | Lines | Statements | Functions | Branches | Status |',
     '| :--- | ---: | ---: | ---: | ---: | :--- |',
-    formatCoverageRow('@oh-my-kno/api', apiCoverage, needs['api-db-and-tests']?.result),
-    formatCoverageRow('@oh-my-kno/web', webCoverage, needs['web-build-and-budget']?.result),
-  );
-
-  const bundleReport = readJsonIfExists(
-    path.join(artifactsDir, 'bundle-report', 'bundle-budget-report.json'),
-  );
-  const webJobResult = needs['web-build-and-budget']?.result;
-
-  if (!bundleReport) {
-    lines.push('', '### Web Bundle Budget (Gzipped)');
-    if (webJobResult && webJobResult !== 'skipped') {
-      lines.push(
-        '',
-        `_Bundle report unavailable (\`web-build-and-budget\` status: ${formatJobStatus(webJobResult)})._`,
-      );
-    } else {
-      lines.push('', '_Skipped in this run (no `apps/web` or shared config changes)._');
-    }
-  } else if (typeof bundleReport.markdown === 'string' && bundleReport.markdown.trim().length > 0) {
-    lines.push('', bundleReport.markdown.trim());
-  } else {
-    lines.push(
-      '',
-      '### Web Bundle Budget (Gzipped)',
-      '',
-      '| Route | First Load JS (KB) | Initial CSS (KB) | Status |',
-      '| :--- | ---: | ---: | :--- |',
-    );
-    for (const route of bundleReport.routes ?? []) {
-      const badge = route.status === 'fail' ? 'FAIL' : route.status === 'warn' ? 'WARN' : 'PASS';
-      lines.push(
-        `| \`${route.route}\` | ${Number(route.firstLoadJsKb).toFixed(2)} / ${bundleReport.budgets.firstLoadJsErrorKb} | ${Number(route.initialCssKb).toFixed(2)} / ${bundleReport.budgets.initialCssErrorKb} | ${badge} |`,
-      );
-    }
-    const leakCount = (bundleReport.leaks ?? []).length;
-    lines.push(
-      '',
-      `Heavy-library leak guard: ${leakCount === 0 ? 'CLEAN' : `FAIL (${leakCount} leak(s))`}`,
-    );
-  }
-
-  lines.push(
+    formatCoverageRow('@oh-my-kno/api', apiCoverage, apiJobResult),
+    formatCoverageRow('@oh-my-kno/web', webCoverage, webJobResult),
     '',
     `_Updated automatically by Tier 1 PR Gate at ${new Date().toISOString().replace('T', ' ').slice(0, 19)} UTC._`,
-  );
+  ];
 
   return {
     body: `${lines.join('\n')}\n`,
-    hasFailures: failedJobs.length > 0,
-    failedJobIds: failedJobs.map((job) => job.id),
+    hasFailures: failedJobIds.length > 0,
+    failedJobIds,
   };
 }
 

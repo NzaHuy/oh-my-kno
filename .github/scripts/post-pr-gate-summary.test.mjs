@@ -17,11 +17,21 @@ afterEach(() => {
 });
 
 describe('buildSummaryMarkdown', () => {
-  it('renders job statuses, coverage table, and bundle budget table', () => {
+  it('renders test results and coverage tables without Checks or Web Bundle Budget sections', () => {
     const artifactsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oh-my-kno-summary-'));
     tempDirs.push(artifactsDir);
 
     fs.mkdirSync(path.join(artifactsDir, 'coverage-api'), { recursive: true });
+    fs.writeFileSync(
+      path.join(artifactsDir, 'coverage-api', 'test-results.json'),
+      JSON.stringify({
+        numTotalTests: 9,
+        numPassedTests: 7,
+        numPendingTests: 1,
+        numTodoTests: 1,
+        numFailedTests: 0,
+      }),
+    );
     fs.writeFileSync(
       path.join(artifactsDir, 'coverage-api', 'coverage-summary.json'),
       JSON.stringify({
@@ -34,23 +44,13 @@ describe('buildSummaryMarkdown', () => {
       }),
     );
 
-    fs.mkdirSync(path.join(artifactsDir, 'bundle-report'), { recursive: true });
-    fs.writeFileSync(
-      path.join(artifactsDir, 'bundle-report', 'bundle-budget-report.json'),
-      JSON.stringify({
-        budgets: { firstLoadJsErrorKb: 180, initialCssErrorKb: 30 },
-        routes: [{ route: '/', firstLoadJsKb: 133.31, initialCssKb: 0, status: 'pass' }],
-        leaks: [],
-      }),
-    );
-
     const result = buildSummaryMarkdown({
       needs: {
         changes: { result: 'success' },
         quality: { result: 'success' },
         'openapi-sync': { result: 'skipped' },
         'api-db-and-tests': { result: 'success' },
-        'web-build-and-budget': { result: 'success' },
+        'web-build-and-budget': { result: 'skipped' },
         gitleaks: { result: 'success' },
         semgrep: { result: 'success' },
         'sca-and-trivy': { result: 'success' },
@@ -63,9 +63,12 @@ describe('buildSummaryMarkdown', () => {
     assert.equal(result.hasFailures, false);
     assert.ok(result.body.includes(STICKY_MARKER));
     assert.ok(result.body.includes('## Tier 1 PR Gate — PASSED'));
+    assert.ok(result.body.includes('### Test Results'));
+    assert.ok(result.body.includes('| `@oh-my-kno/api` | 7 | 2 | 0 | 9 | PASS |'));
+    assert.ok(result.body.includes('| `@oh-my-kno/web` | — | — | — | — | SKIPPED |'));
     assert.ok(result.body.includes('85.50%'));
-    assert.ok(result.body.includes('133.31 / 180'));
-    assert.ok(result.body.includes('SKIPPED'));
+    assert.ok(!result.body.includes('### Checks'));
+    assert.ok(!result.body.includes('### Web Bundle Budget'));
   });
 });
 
