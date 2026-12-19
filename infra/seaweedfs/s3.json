@@ -1,0 +1,14 @@
+{
+  "identities": [
+    {
+      "name": "ohmykno-local",
+      "credentials": [
+        {
+          "accessKey": "ohmykno-local-key",
+          "secretKey": "ohmykno-local-secret"
+        }
+      ],
+      "actions": ["Admin", "Read", "List", "Tagging", "Write"]
+    }
+  ]
+}

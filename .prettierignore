@@ -1,0 +1,12 @@
+node_modules
+.next
+dist
+.turbo
+coverage
+pnpm-lock.yaml
+docs
+.agents
+skills-lock.json
+apps/api/openapi.json
+apps/api/src/database/migrations/meta
+apps/web/src/lib/api/schema.d.ts
