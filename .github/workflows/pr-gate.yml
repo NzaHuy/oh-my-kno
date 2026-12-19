@@ -47,7 +47,6 @@ jobs:
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
               - 'turbo.json'
-              - '.node-version'
               - '.github/workflows/pr-gate.yml'
             web:
               - 'apps/web/**'
@@ -55,7 +54,6 @@ jobs:
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
               - 'turbo.json'
-              - '.node-version'
               - '.github/workflows/pr-gate.yml'
             deps_or_infra:
               - 'package.json'
@@ -94,7 +92,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: '.node-version'
+          node-version: '22'
           cache: 'pnpm'
 
       - name: Cache Turborepo
@@ -137,7 +135,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: '.node-version'
+          node-version: '22'
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -190,7 +188,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: '.node-version'
+          node-version: '22'
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -237,7 +235,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: '.node-version'
+          node-version: '22'
           cache: 'pnpm'
 
       - name: Cache Turborepo
@@ -376,7 +374,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: '.node-version'
+          node-version: '22'
           cache: 'pnpm'
 
       - name: Blocking pnpm audit (production dependencies, high/critical)

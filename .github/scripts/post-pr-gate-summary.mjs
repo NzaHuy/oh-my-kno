@@ -18,15 +18,15 @@ const JOB_LABELS = [
 function formatJobStatus(result) {
   switch (result) {
     case 'success':
-      return '✅ Passed';
+      return 'PASSED';
     case 'failure':
-      return '❌ Failed';
+      return 'FAILED';
     case 'cancelled':
-      return '🚫 Cancelled';
+      return 'CANCELLED';
     case 'skipped':
-      return '⏭️ Skipped';
+      return 'SKIPPED';
     default:
-      return `❔ ${result ?? 'unknown'}`;
+      return String(result ?? 'UNKNOWN').toUpperCase();
   }
 }
 
@@ -46,7 +46,7 @@ function formatCoverageRow(name, summary, jobResult) {
     const status =
       jobResult && jobResult !== 'skipped'
         ? `${formatJobStatus(jobResult)} (no report)`
-        : '⏭️ Skipped';
+        : 'SKIPPED';
     return `| \`${name}\` | — | — | — | — | ${status} |`;
   }
   const { lines, statements, functions, branches } = summary.total;
@@ -55,7 +55,7 @@ function formatCoverageRow(name, summary, jobResult) {
   );
   const passed = pcts.every((v) => v >= COVERAGE_THRESHOLD);
   const fmt = (v) => `${v.toFixed(2)}%`;
-  return `| \`${name}\` | ${fmt(pcts[0])} | ${fmt(pcts[1])} | ${fmt(pcts[2])} | ${fmt(pcts[3])} | ${passed ? '✅ Pass' : '❌ Fail'} |`;
+  return `| \`${name}\` | ${fmt(pcts[0])} | ${fmt(pcts[1])} | ${fmt(pcts[2])} | ${fmt(pcts[3])} | ${passed ? 'PASS' : 'FAIL'} |`;
 }
 
 export function buildSummaryMarkdown({ needs, artifactsDir, runUrl, commitSha }) {
@@ -64,7 +64,7 @@ export function buildSummaryMarkdown({ needs, artifactsDir, runUrl, commitSha })
     const result = needs[job.id]?.result;
     return result && result !== 'success' && result !== 'skipped';
   });
-  const overallBadge = failedJobs.length === 0 ? '✅ Passed' : '❌ Failed';
+  const overallBadge = failedJobs.length === 0 ? 'PASSED' : 'FAILED';
 
   const lines = [
     STICKY_MARKER,
@@ -121,8 +121,7 @@ export function buildSummaryMarkdown({ needs, artifactsDir, runUrl, commitSha })
       '| :--- | ---: | ---: | :--- |',
     );
     for (const route of bundleReport.routes ?? []) {
-      const badge =
-        route.status === 'fail' ? '❌ Fail' : route.status === 'warn' ? '⚠️ Warn' : '✅ Pass';
+      const badge = route.status === 'fail' ? 'FAIL' : route.status === 'warn' ? 'WARN' : 'PASS';
       lines.push(
         `| \`${route.route}\` | ${Number(route.firstLoadJsKb).toFixed(2)} / ${bundleReport.budgets.firstLoadJsErrorKb} | ${Number(route.initialCssKb).toFixed(2)} / ${bundleReport.budgets.initialCssErrorKb} | ${badge} |`,
       );
@@ -130,7 +129,7 @@ export function buildSummaryMarkdown({ needs, artifactsDir, runUrl, commitSha })
     const leakCount = (bundleReport.leaks ?? []).length;
     lines.push(
       '',
-      `Heavy-library leak guard: ${leakCount === 0 ? '✅ Clean' : `❌ ${leakCount} leak(s)`}`,
+      `Heavy-library leak guard: ${leakCount === 0 ? 'CLEAN' : `FAIL (${leakCount} leak(s))`}`,
     );
   }
 

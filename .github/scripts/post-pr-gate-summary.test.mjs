@@ -62,10 +62,10 @@ describe('buildSummaryMarkdown', () => {
 
     assert.equal(result.hasFailures, false);
     assert.ok(result.body.includes(STICKY_MARKER));
-    assert.ok(result.body.includes('## Tier 1 PR Gate — ✅ Passed'));
+    assert.ok(result.body.includes('## Tier 1 PR Gate — PASSED'));
     assert.ok(result.body.includes('85.50%'));
     assert.ok(result.body.includes('133.31 / 180'));
-    assert.ok(result.body.includes('⏭️ Skipped'));
+    assert.ok(result.body.includes('SKIPPED'));
   });
 });
 

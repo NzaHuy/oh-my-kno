@@ -315,8 +315,7 @@ function formatMarkdownTable(report) {
   ];
 
   for (const route of report.routes) {
-    const badge =
-      route.status === 'fail' ? '❌ Fail' : route.status === 'warn' ? '⚠️ Warn' : '✅ Pass';
+    const badge = route.status === 'fail' ? 'FAIL' : route.status === 'warn' ? 'WARN' : 'PASS';
     lines.push(
       `| \`${route.route}\` | ${route.firstLoadJsKb.toFixed(2)} / ${report.budgets.firstLoadJsErrorKb} | ${route.initialCssKb.toFixed(2)} / ${report.budgets.initialCssErrorKb} | ${badge} |`,
     );
@@ -324,19 +323,19 @@ function formatMarkdownTable(report) {
 
   lines.push('');
   lines.push(
-    `Heavy-library root/core leak check (\`${report.budgets.forbiddenHeavyLibraries.join('`, `')}\`): ${report.leaks.length === 0 ? '✅ Clean' : `❌ ${report.leaks.length} leak(s)`}`,
+    `Heavy-library root/core leak check (\`${report.budgets.forbiddenHeavyLibraries.join('`, `')}\`): ${report.leaks.length === 0 ? 'CLEAN' : `FAIL (${report.leaks.length} leak(s))`}`,
   );
 
   if (report.warnings.length > 0) {
     lines.push('', '**Warnings:**');
     for (const warning of report.warnings) {
-      lines.push(`- ⚠️ ${warning}`);
+      lines.push(`- [WARN] ${warning}`);
     }
   }
   if (report.errors.length > 0) {
     lines.push('', '**Errors:**');
     for (const error of report.errors) {
-      lines.push(`- ❌ ${error}`);
+      lines.push(`- [ERROR] ${error}`);
     }
   }
 
