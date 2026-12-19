@@ -353,7 +353,7 @@ function main() {
   const reportPath = process.env.BUNDLE_REPORT_PATH;
   if (reportPath) {
     fs.mkdirSync(path.dirname(reportPath), { recursive: true });
-    fs.writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+    fs.writeFileSync(reportPath, `${JSON.stringify({ ...report, markdown }, null, 2)}\n`, 'utf8');
   }
 
   const summaryPath = process.env.GITHUB_STEP_SUMMARY;

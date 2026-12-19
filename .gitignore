@@ -13,6 +13,8 @@ semgrep-report.json
 osv-report.json
 trivy-report.json
 prod-sbom.cdx.json
+__pycache__/
+*.pyc
 *.tsbuildinfo
 next-env.d.ts
 

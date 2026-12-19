@@ -104,8 +104,8 @@ export function buildSummaryMarkdown({ needs, artifactsDir, runUrl, commitSha })
   );
   const webJobResult = needs['web-build-and-budget']?.result;
 
-  lines.push('', '### Web Bundle Budget (Gzipped)');
   if (!bundleReport) {
+    lines.push('', '### Web Bundle Budget (Gzipped)');
     if (webJobResult && webJobResult !== 'skipped') {
       lines.push(
         '',
@@ -114,8 +114,12 @@ export function buildSummaryMarkdown({ needs, artifactsDir, runUrl, commitSha })
     } else {
       lines.push('', '_Skipped in this run (no `apps/web` or shared config changes)._');
     }
+  } else if (typeof bundleReport.markdown === 'string' && bundleReport.markdown.trim().length > 0) {
+    lines.push('', bundleReport.markdown.trim());
   } else {
     lines.push(
+      '',
+      '### Web Bundle Budget (Gzipped)',
       '',
       '| Route | First Load JS (KB) | Initial CSS (KB) | Status |',
       '| :--- | ---: | ---: | :--- |',

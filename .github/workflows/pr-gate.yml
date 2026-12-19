@@ -47,6 +47,7 @@ jobs:
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
               - 'turbo.json'
+              - '.github/actions/**'
               - '.github/workflows/pr-gate.yml'
             web:
               - 'apps/web/**'
@@ -54,6 +55,7 @@ jobs:
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
               - 'turbo.json'
+              - '.github/actions/**'
               - '.github/workflows/pr-gate.yml'
             deps_or_infra:
               - 'package.json'
@@ -64,15 +66,17 @@ jobs:
               - 'trivy.yaml'
               - '.trivyignore'
               - 'osv-scanner.toml'
+              - '.github/actions/**'
+              - '.github/scripts/**'
               - '.github/workflows/pr-gate.yml'
 
       - name: Force full scope on main or manual dispatch
+        id: fallback
         if: github.event_name != 'pull_request'
         run: |
           echo "api=true" >> "$GITHUB_OUTPUT"
           echo "web=true" >> "$GITHUB_OUTPUT"
           echo "deps_or_infra=true" >> "$GITHUB_OUTPUT"
-        id: fallback
 
   quality:
     name: Quality (lint, format, typecheck)
@@ -86,25 +90,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
         with:
-          node-version: '22'
-          cache: 'pnpm'
-
-      - name: Cache Turborepo
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .turbo
-          key: ${{ runner.os }}-turbo-quality-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-turbo-quality-
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          turbo-cache-prefix: quality
 
       - name: Check formatting
         run: pnpm format:check
@@ -129,17 +118,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '22'
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
 
       - name: Regenerate OpenAPI contract artifacts
         run: pnpm api:sync
@@ -182,17 +162,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '22'
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
 
       - name: Check Drizzle journal and zero schema drift
         run: pnpm db:check
@@ -229,31 +200,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
         with:
-          node-version: '22'
-          cache: 'pnpm'
-
-      - name: Cache Turborepo
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .turbo
-          key: ${{ runner.os }}-turbo-web-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-turbo-web-
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          turbo-cache-prefix: web
 
       - name: Run Web unit tests with 80% coverage gate
         run: pnpm --filter @oh-my-kno/web test:coverage
 
-      - name: Run bundle-budget guard unit tests
-        run: node --test apps/web/scripts/check-bundle-budget.test.mjs
+      - name: Run CI helper and bundle-budget script tests
+        run: node --test apps/web/scripts/check-bundle-budget.test.mjs .github/scripts/*.test.mjs
 
       - name: Build Next.js production app
         run: pnpm --filter @oh-my-kno/web build
@@ -329,21 +285,7 @@ jobs:
 
       - name: Write Semgrep summary
         if: always()
-        run: |
-          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import json, os
-          path = "semgrep-report.json"
-          print("### Semgrep CE SAST")
-          if not os.path.exists(path):
-            print("\n_No Semgrep report generated._")
-          else:
-            data = json.load(open(path))
-            results = data.get("results", [])
-            print(f"\nFindings: **{len(results)}**")
-            for item in results[:20]:
-              loc = f"{item.get('path')}:{item.get('start', {}).get('line', '?')}"
-              print(f"- `{item.get('check_id')}` at `{loc}` — {item.get('extra', {}).get('message', '')}")
-          PY
+        run: python3 .github/scripts/write-semgrep-summary.py semgrep-report.json
 
       - name: Upload Semgrep report artifact
         if: always()
@@ -368,14 +310,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Setup workspace (tooling only)
+        uses: ./.github/actions/setup-workspace
         with:
-          node-version: '22'
-          cache: 'pnpm'
+          install: 'false'
 
       - name: Blocking pnpm audit (production dependencies, high/critical)
         run: pnpm audit --prod --audit-level=high
@@ -411,20 +349,7 @@ jobs:
 
       - name: Write OSV-Scanner summary
         if: always()
-        run: |
-          node -e '
-            const fs = require("node:fs");
-            const out = ["### Google OSV-Scanner (`pnpm-lock.yaml`)"];
-            if (!fs.existsSync("osv-report.json")) {
-              out.push("", "_No OSV-Scanner report generated._");
-            } else {
-              const data = JSON.parse(fs.readFileSync("osv-report.json", "utf8"));
-              const vulns = (data.results ?? []).flatMap((r) => (r.packages ?? []).flatMap((p) => (p.vulnerabilities ?? []).map((v) => ({ pkg: p.package?.name, id: v.id, summary: v.summary }))));
-              out.push("", `Findings: **${vulns.length}**`);
-              for (const v of vulns.slice(0, 20)) out.push(`- \`${v.id}\` (\`${v.pkg}\`): ${v.summary ?? ""}`);
-            }
-            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n${out.join("\n")}\n`);
-          '
+        run: node .github/scripts/write-security-summary.mjs osv osv-report.json
 
       - name: Run Trivy filesystem and IaC scan (HIGH/CRITICAL, fixable)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -443,23 +368,7 @@ jobs:
 
       - name: Write Trivy summary
         if: always()
-        run: |
-          node -e '
-            const fs = require("node:fs");
-            const out = ["### Trivy Filesystem & IaC Scan"];
-            if (!fs.existsSync("trivy-report.json")) {
-              out.push("", "_No Trivy report generated._");
-            } else {
-              const data = JSON.parse(fs.readFileSync("trivy-report.json", "utf8"));
-              const results = data.Results ?? [];
-              const vulns = results.flatMap((r) => (r.Vulnerabilities ?? []).map((v) => ({ target: r.Target, id: v.VulnerabilityID, pkg: v.PkgName, severity: v.Severity })));
-              const misconfigs = results.flatMap((r) => (r.Misconfigurations ?? []).filter((m) => m.Status === "FAIL").map((m) => ({ target: r.Target, id: m.ID, title: m.Title, severity: m.Severity })));
-              out.push("", `Vulnerabilities: **${vulns.length}** · Misconfigurations: **${misconfigs.length}**`);
-              for (const v of vulns.slice(0, 15)) out.push(`- [${v.severity}] \`${v.id}\` in \`${v.pkg}\` (${v.target})`);
-              for (const m of misconfigs.slice(0, 15)) out.push(`- [${m.severity}] \`${m.id}\` in \`${m.target}\`: ${m.title}`);
-            }
-            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n${out.join("\n")}\n`);
-          '
+        run: node .github/scripts/write-security-summary.mjs trivy trivy-report.json
 
       - name: Upload SCA and Trivy report artifacts
         if: always()
