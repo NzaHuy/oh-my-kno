@@ -13,3 +13,10 @@ pre-commit:
       glob: '*.{ts,tsx,js,mjs,cjs}'
       exclude: 'src/lib/api/schema\.d\.ts'
       run: pnpm exec eslint {staged_files}
+    gitleaks:
+      run: |
+        if command -v gitleaks >/dev/null 2>&1; then
+          gitleaks protect --staged --redact --config .gitleaks.toml
+        else
+          echo "[lefthook] gitleaks not installed locally; skipping pre-commit secret scan (enforced in CI). Install: https://github.com/gitleaks/gitleaks#installing"
+        fi

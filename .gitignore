@@ -8,6 +8,8 @@ node_modules/
 out/
 dist/
 coverage/
+apps/web/bundle-budget-report.json
+semgrep-report.json
 *.tsbuildinfo
 next-env.d.ts
 

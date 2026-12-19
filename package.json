@@ -11,6 +11,7 @@
     "dev:infra:down": "docker compose down",
     "api:sync": "pnpm --filter @oh-my-kno/api openapi:generate && pnpm --filter @oh-my-kno/web api:generate",
     "db:generate": "pnpm --filter @oh-my-kno/api db:generate",
+    "db:check": "pnpm --filter @oh-my-kno/api db:check",
     "db:migrate": "pnpm --filter @oh-my-kno/api db:migrate",
     "db:studio": "pnpm --filter @oh-my-kno/api db:studio",
     "lint": "turbo run lint",
@@ -20,6 +21,7 @@
     "test": "turbo run test:unit",
     "test:unit": "turbo run test:unit",
     "test:integration": "turbo run test:integration",
+    "bundle:check": "pnpm --filter @oh-my-kno/web bundle:check",
     "build": "turbo run build",
     "prepare": "lefthook install"
   },
