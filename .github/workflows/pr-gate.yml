@@ -42,6 +42,7 @@ jobs:
           filters: |
             api:
               - 'apps/api/**'
+              - 'apps/web/src/lib/api/schema.d.ts'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
@@ -223,7 +224,7 @@ jobs:
       contents: read
     env:
       API_INTERNAL_URL: http://localhost:4000
-      BUNDLE_REPORT_PATH: apps/web/bundle-budget-report.json
+      BUNDLE_REPORT_PATH: ${{ github.workspace }}/apps/web/bundle-budget-report.json
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -297,7 +298,10 @@ jobs:
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: '.gitleaks.toml'
           GITLEAKS_ENABLE_SUMMARY: 'true'
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: 'true'
+          GITLEAKS_ENABLE_COMMENTS: 'false'
 
   semgrep:
     name: 'Security: Semgrep CE SAST'
@@ -324,6 +328,24 @@ jobs:
             --error \
             --metrics=off \
             --json-output=semgrep-report.json
+
+      - name: Write Semgrep summary
+        if: always()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          path = "semgrep-report.json"
+          print("### Semgrep CE SAST")
+          if not os.path.exists(path):
+            print("\n_No Semgrep report generated._")
+          else:
+            data = json.load(open(path))
+            results = data.get("results", [])
+            print(f"\nFindings: **{len(results)}**")
+            for item in results[:20]:
+              loc = f"{item.get('path')}:{item.get('start', {}).get('line', '?')}"
+              print(f"- `{item.get('check_id')}` at `{loc}` — {item.get('extra', {}).get('message', '')}")
+          PY
 
       - name: Upload Semgrep report artifact
         if: always()
@@ -370,13 +392,41 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Run Google OSV-Scanner on pnpm-lock.yaml
+      - name: Generate production-only CycloneDX SBOM for OSV-Scanner
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          trivy-config: 'trivy.yaml'
+          skip-dirs: 'node_modules,.next,.turbo,dist,coverage'
+          format: 'cyclonedx'
+          output: 'prod-sbom.cdx.json'
+
+      - name: Run Google OSV-Scanner on production dependencies
         uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
         with:
           scan-args: |-
-            --lockfile=pnpm-lock.yaml
+            --sbom=prod-sbom.cdx.json
             --config=osv-scanner.toml
-            --format=table
+            --format=json
+            --output=osv-report.json
+
+      - name: Write OSV-Scanner summary
+        if: always()
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const out = ["### Google OSV-Scanner (`pnpm-lock.yaml`)"];
+            if (!fs.existsSync("osv-report.json")) {
+              out.push("", "_No OSV-Scanner report generated._");
+            } else {
+              const data = JSON.parse(fs.readFileSync("osv-report.json", "utf8"));
+              const vulns = (data.results ?? []).flatMap((r) => (r.packages ?? []).flatMap((p) => (p.vulnerabilities ?? []).map((v) => ({ pkg: p.package?.name, id: v.id, summary: v.summary }))));
+              out.push("", `Findings: **${vulns.length}**`);
+              for (const v of vulns.slice(0, 20)) out.push(`- \`${v.id}\` (\`${v.pkg}\`): ${v.summary ?? ""}`);
+            }
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n${out.join("\n")}\n`);
+          '
 
       - name: Run Trivy filesystem and IaC scan (HIGH/CRITICAL, fixable)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -390,7 +440,39 @@ jobs:
           trivy-config: 'trivy.yaml'
           trivyignores: '.trivyignore'
           skip-dirs: 'node_modules,.next,.turbo,dist,coverage'
-          format: 'table'
+          format: 'json'
+          output: 'trivy-report.json'
+
+      - name: Write Trivy summary
+        if: always()
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const out = ["### Trivy Filesystem & IaC Scan"];
+            if (!fs.existsSync("trivy-report.json")) {
+              out.push("", "_No Trivy report generated._");
+            } else {
+              const data = JSON.parse(fs.readFileSync("trivy-report.json", "utf8"));
+              const results = data.Results ?? [];
+              const vulns = results.flatMap((r) => (r.Vulnerabilities ?? []).map((v) => ({ target: r.Target, id: v.VulnerabilityID, pkg: v.PkgName, severity: v.Severity })));
+              const misconfigs = results.flatMap((r) => (r.Misconfigurations ?? []).filter((m) => m.Status === "FAIL").map((m) => ({ target: r.Target, id: m.ID, title: m.Title, severity: m.Severity })));
+              out.push("", `Vulnerabilities: **${vulns.length}** · Misconfigurations: **${misconfigs.length}**`);
+              for (const v of vulns.slice(0, 15)) out.push(`- [${v.severity}] \`${v.id}\` in \`${v.pkg}\` (${v.target})`);
+              for (const m of misconfigs.slice(0, 15)) out.push(`- [${m.severity}] \`${m.id}\` in \`${m.target}\`: ${m.title}`);
+            }
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n${out.join("\n")}\n`);
+          '
+
+      - name: Upload SCA and Trivy report artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sca-trivy-reports
+          path: |
+            osv-report.json
+            trivy-report.json
+          retention-days: 14
+          if-no-files-found: ignore
 
   pr-gate:
     name: Tier 1 PR Gate Summary

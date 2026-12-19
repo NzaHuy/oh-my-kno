@@ -41,9 +41,13 @@ function readJsonIfExists(filePath) {
   }
 }
 
-function formatCoverageRow(name, summary) {
+function formatCoverageRow(name, summary, jobResult) {
   if (!summary?.total) {
-    return `| \`${name}\` | — | — | — | — | ⏭️ Skipped |`;
+    const status =
+      jobResult && jobResult !== 'skipped'
+        ? `${formatJobStatus(jobResult)} (no report)`
+        : '⏭️ Skipped';
+    return `| \`${name}\` | — | — | — | — | ${status} |`;
   }
   const { lines, statements, functions, branches } = summary.total;
   const pcts = [lines?.pct, statements?.pct, functions?.pct, branches?.pct].map((v) =>
@@ -91,17 +95,25 @@ export function buildSummaryMarkdown({ needs, artifactsDir, runUrl, commitSha })
     '',
     '| App | Lines | Statements | Functions | Branches | Status |',
     '| :--- | ---: | ---: | ---: | ---: | :--- |',
-    formatCoverageRow('@oh-my-kno/api', apiCoverage),
-    formatCoverageRow('@oh-my-kno/web', webCoverage),
+    formatCoverageRow('@oh-my-kno/api', apiCoverage, needs['api-db-and-tests']?.result),
+    formatCoverageRow('@oh-my-kno/web', webCoverage, needs['web-build-and-budget']?.result),
   );
 
   const bundleReport = readJsonIfExists(
     path.join(artifactsDir, 'bundle-report', 'bundle-budget-report.json'),
   );
+  const webJobResult = needs['web-build-and-budget']?.result;
 
   lines.push('', '### Web Bundle Budget (Gzipped)');
   if (!bundleReport) {
-    lines.push('', '_Skipped in this run (no `apps/web` or shared config changes)._');
+    if (webJobResult && webJobResult !== 'skipped') {
+      lines.push(
+        '',
+        `_Bundle report unavailable (\`web-build-and-budget\` status: ${formatJobStatus(webJobResult)})._`,
+      );
+    } else {
+      lines.push('', '_Skipped in this run (no `apps/web` or shared config changes)._');
+    }
   } else {
     lines.push(
       '',

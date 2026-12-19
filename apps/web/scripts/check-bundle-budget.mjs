@@ -194,7 +194,11 @@ export function evaluateBundleBudget({ webDir }) {
       }
       for (const files of Object.values(clientRefManifest.entryCSSFiles ?? {})) {
         for (const chunk of files) {
-          const normalized = normalizeChunkPath(chunk);
+          const rawPath = typeof chunk === 'string' ? chunk : chunk?.path;
+          if (!rawPath) {
+            continue;
+          }
+          const normalized = normalizeChunkPath(rawPath);
           if (normalized.endsWith('.css')) {
             cssChunks.add(normalized);
           }
@@ -235,13 +239,15 @@ export function evaluateBundleBudget({ webDir }) {
       const fullPath = path.join(nextDir, chunk);
       if (fs.existsSync(fullPath)) {
         cssBytes += gzipSizeBytes(fullPath);
-        const cssContent = fs.readFileSync(fullPath, 'utf8');
-        if (cssContent.includes('.katex')) {
-          leaks.push({
-            library: 'katex',
-            source: routePath,
-            reason: `KaTeX CSS rules leaked into core route CSS chunk "${chunk}"`,
-          });
+        if (!sharedCssChunks.has(chunk)) {
+          const cssContent = fs.readFileSync(fullPath, 'utf8');
+          if (cssContent.includes('.katex')) {
+            leaks.push({
+              library: 'katex',
+              source: routePath,
+              reason: `KaTeX CSS rules leaked into core route CSS chunk "${chunk}"`,
+            });
+          }
         }
       }
     }

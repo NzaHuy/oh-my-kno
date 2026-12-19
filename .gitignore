@@ -10,6 +10,9 @@ dist/
 coverage/
 apps/web/bundle-budget-report.json
 semgrep-report.json
+osv-report.json
+trivy-report.json
+prod-sbom.cdx.json
 *.tsbuildinfo
 next-env.d.ts
 

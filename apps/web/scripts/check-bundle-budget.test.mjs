@@ -56,7 +56,7 @@ function createFixtureWebDir({
     `globalThis.__RSC_MANIFEST = {
       "/page": {
         entryJSFiles: { layout: ["static/chunks/root.js"] },
-        entryCSSFiles: { layout: ["static/chunks/root.css"] },
+        entryCSSFiles: { layout: [{ path: "static/chunks/root.css", inlined: false }] },
         clientModules: ${JSON.stringify(clientModules)}
       }
     };`,
