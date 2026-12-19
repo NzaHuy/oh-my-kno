@@ -3,7 +3,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { formatOsvSummary, formatTrivySummary } from './write-security-summary.mjs';
+import {
+  formatOsvSummary,
+  formatSemgrepSummary,
+  formatTrivySummary,
+} from './write-security-summary.mjs';
 
 const tempDirs = [];
 
@@ -17,6 +21,31 @@ afterEach(() => {
 });
 
 describe('write-security-summary', () => {
+  it('formats Semgrep findings cleanly', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oh-my-kno-sec-'));
+    tempDirs.push(dir);
+    const reportPath = path.join(dir, 'semgrep.json');
+    fs.writeFileSync(
+      reportPath,
+      JSON.stringify({
+        results: [
+          {
+            check_id: 'typescript.example.rule',
+            path: 'apps/api/src/app.ts',
+            start: { line: 12 },
+            extra: { message: 'Example finding' },
+          },
+        ],
+      }),
+    );
+
+    const out = formatSemgrepSummary(reportPath);
+    assert.ok(out.includes('Findings: **1**'));
+    assert.ok(
+      out.includes('`typescript.example.rule` at `apps/api/src/app.ts:12`: Example finding'),
+    );
+  });
+
   it('formats OSV-Scanner vulnerabilities cleanly', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oh-my-kno-sec-'));
     tempDirs.push(dir);

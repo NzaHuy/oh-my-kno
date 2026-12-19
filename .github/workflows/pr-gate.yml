@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      pull-requests: read
     outputs:
       api: ${{ steps.filter.outputs.api || steps.fallback.outputs.api }}
       web: ${{ steps.filter.outputs.web || steps.fallback.outputs.web }}
@@ -241,6 +242,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      pull-requests: read
     steps:
       - name: Checkout repository with full history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -263,10 +265,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-    container:
-      image: semgrep/semgrep:1.190.0
-    env:
-      SEMGREP_SEND_METRICS: 'off'
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -275,7 +273,12 @@ jobs:
 
       - name: Run Semgrep CE full-repo scan
         run: |
-          semgrep scan \
+          docker run --rm \
+            -v "$PWD:/src" \
+            -w /src \
+            -e SEMGREP_SEND_METRICS=off \
+            semgrep/semgrep:1.190.0 \
+            semgrep scan \
             --config p/typescript \
             --config p/nextjs \
             --config p/owasp-top-ten \
@@ -285,7 +288,7 @@ jobs:
 
       - name: Write Semgrep summary
         if: always()
-        run: python3 .github/scripts/write-semgrep-summary.py semgrep-report.json
+        run: node .github/scripts/write-security-summary.mjs semgrep semgrep-report.json
 
       - name: Upload Semgrep report artifact
         if: always()
@@ -417,5 +420,8 @@ jobs:
           ARTIFACTS_DIR: pr-gate-artifacts
         with:
           script: |
-            const { run } = await import('./.github/scripts/post-pr-gate-summary.mjs');
+            const path = require('node:path');
+            const { pathToFileURL } = require('node:url');
+            const scriptUrl = pathToFileURL(path.resolve('.github/scripts/post-pr-gate-summary.mjs')).href;
+            const { run } = await import(scriptUrl);
             await run({ github, context, core });

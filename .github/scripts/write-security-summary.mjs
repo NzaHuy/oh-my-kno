@@ -2,6 +2,25 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+export function formatSemgrepSummary(reportPath) {
+  const lines = ['### Semgrep CE SAST'];
+  if (!fs.existsSync(reportPath)) {
+    lines.push('', '_No Semgrep report generated._');
+    return `${lines.join('\n')}\n`;
+  }
+
+  const data = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+  const results = data.results ?? [];
+  lines.push('', `Findings: **${results.length}**`);
+  for (const item of results.slice(0, 20)) {
+    const lineNum = item.start?.line ?? '?';
+    const loc = `${item.path ?? 'unknown'}:${lineNum}`;
+    const msg = item.extra?.message ?? '';
+    lines.push(`- \`${item.check_id ?? 'unknown'}\` at \`${loc}\`: ${msg}`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
 export function formatOsvSummary(reportPath) {
   const lines = ['### Google OSV-Scanner (Production Dependencies)'];
   if (!fs.existsSync(reportPath)) {
@@ -71,21 +90,23 @@ export function formatTrivySummary(reportPath) {
 function main() {
   const [tool, reportPath] = process.argv.slice(2);
   if (!tool || !reportPath) {
-    console.error('Usage: node write-security-summary.mjs <osv|trivy> <report-path>');
+    console.error('Usage: node write-security-summary.mjs <semgrep|osv|trivy> <report-path>');
     process.exit(1);
   }
 
-  const markdown =
-    tool === 'osv'
-      ? formatOsvSummary(reportPath)
-      : tool === 'trivy'
-        ? formatTrivySummary(reportPath)
-        : null;
+  const formatters = {
+    semgrep: formatSemgrepSummary,
+    osv: formatOsvSummary,
+    trivy: formatTrivySummary,
+  };
+  const formatter = formatters[tool];
 
-  if (!markdown) {
+  if (!formatter) {
     console.error(`Unsupported security report tool: ${tool}`);
     process.exit(1);
   }
+
+  const markdown = formatter(reportPath);
 
   const summaryPath = process.env.GITHUB_STEP_SUMMARY;
   if (summaryPath) {
