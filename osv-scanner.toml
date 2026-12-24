@@ -1,0 +1,7 @@
+# Time-bounded OSV-Scanner vulnerability exceptions.
+# Every entry MUST include an explicit `ignoreUntil` date and a rationale `reason`.
+# Example:
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# ignoreUntil = 2027-01-31
+# reason = "Dev-only transitive dependency with no upstream patch yet."

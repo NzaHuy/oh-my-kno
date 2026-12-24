@@ -1,0 +1,13 @@
+title = "oh-my-kno gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allowlist strictly local development SeaweedFS placeholder credentials"
+paths = [
+  '''^infra/seaweedfs/s3\.json$''',
+]
+regexes = [
+  '''ohmykno-local-(key|secret)''',
+]

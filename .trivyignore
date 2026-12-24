@@ -1,0 +1,3 @@
+# Time-bounded Trivy vulnerability or misconfiguration exceptions.
+# Every entry MUST include an expiry date and a rationale comment:
+# CVE-YYYY-NNNNN exp:YYYY-MM-DD # Rationale for temporary acceptance

@@ -1,6 +1,16 @@
 packages:
   - 'apps/*'
 
+blockExoticSubdeps: true
+# 24h cooldown balances supply-chain protection with timely Next.js/NestJS security patches.
+# nosemgrep: package_managers.pnpm.pnpm-missing-minimum-release-age.pnpm-minimum-release-age
+minimumReleaseAge: 1440
+trustPolicy: no-downgrade
+trustPolicyExclude:
+  - 'chokidar@4.0.3'
+  - 'undici@5.29.0'
+  - 'undici-types@6.21.0'
+
 allowBuilds:
   '@scarf/scarf': false
   '@swc/core': true

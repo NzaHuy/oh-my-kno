@@ -1,0 +1,10 @@
+# Generated and build artifacts
+node_modules/
+.turbo/
+.next/
+dist/
+coverage/
+pnpm-lock.yaml
+apps/api/openapi.json
+apps/web/src/lib/api/schema.d.ts
+apps/api/src/database/migrations/meta/
