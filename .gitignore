@@ -8,6 +8,9 @@ node_modules/
 out/
 dist/
 coverage/
+playwright-report/
+test-results/
+.lighthouseci/
 apps/web/bundle-budget-report.json
 semgrep-report.json
 osv-report.json

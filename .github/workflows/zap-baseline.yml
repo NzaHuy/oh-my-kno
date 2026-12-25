@@ -1,0 +1,148 @@
+name: Weekly OWASP ZAP Baseline
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: 'Optional target URL to scan (defaults to ephemeral Docker stack)'
+        required: false
+        type: string
+
+permissions: {}
+
+jobs:
+  zap-baseline:
+    name: OWASP ZAP Baseline Scan (Advisory)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Docker Buildx
+        if: inputs.target_url == ''
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build API Docker image
+        if: inputs.target_url == ''
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          load: true
+          tags: oh-my-kno-api:zap
+          cache-from: type=gha,scope=api
+
+      - name: Build Web Docker image
+        if: inputs.target_url == ''
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          load: true
+          tags: oh-my-kno-web:zap
+          build-args: |
+            API_INTERNAL_URL=http://api:4000
+          cache-from: type=gha,scope=web
+
+      - name: Start ephemeral stack and resolve scan target
+        id: target
+        env:
+          INPUT_TARGET_URL: ${{ inputs.target_url }}
+        run: |
+          if [ -n "$INPUT_TARGET_URL" ]; then
+            echo "url=$INPUT_TARGET_URL" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          docker network create ohmykno-zap
+          docker run -d --name ohmykno-zap-pg --network ohmykno-zap \
+            -e POSTGRES_USER=ohmykno \
+            -e POSTGRES_PASSWORD=ohmykno_ci_password \
+            -e POSTGRES_DB=ohmykno_test \
+            postgres:16-alpine
+
+          for i in $(seq 1 30); do
+            if docker exec ohmykno-zap-pg pg_isready -U ohmykno -d ohmykno_test >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+
+          docker run --rm --network ohmykno-zap \
+            -e DATABASE_URL=postgresql://ohmykno:ohmykno_ci_password@ohmykno-zap-pg:5432/ohmykno_test \
+            oh-my-kno-api:zap \
+            node dist/src/database/migrate.js
+
+          docker run -d --name api --network ohmykno-zap \
+            -e NODE_ENV=production \
+            -e PORT=4000 \
+            -e DATABASE_URL=postgresql://ohmykno:ohmykno_ci_password@ohmykno-zap-pg:5432/ohmykno_test \
+            -e S3_ENDPOINT=http://127.0.0.1:8333 \
+            -e S3_REGION=us-east-1 \
+            -e S3_BUCKET=oh-my-kno-ci \
+            -e S3_ACCESS_KEY_ID=ci-key \
+            -e S3_SECRET_ACCESS_KEY=ci-secret \
+            oh-my-kno-api:zap
+
+          docker run -d --name web --network ohmykno-zap \
+            -p 3000:3000 \
+            oh-my-kno-web:zap
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/api/health >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+
+          DOCKER_HOST_IP="$(ip -4 addr show docker0 | awk '/inet / {print $2}' | cut -d/ -f1)"
+          echo "url=http://${DOCKER_HOST_IP}:3000" >> "$GITHUB_OUTPUT"
+
+      - name: Run OWASP ZAP Baseline Scan
+        uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
+        with:
+          target: ${{ steps.target.outputs.url }}
+          rules_file_name: '.zap/rules.tsv'
+          cmd_options: '-a'
+          fail_action: false
+          allow_issue_writing: false
+
+      - name: Publish ZAP summary
+        if: always()
+        env:
+          SCANNED_URL: ${{ steps.target.outputs.url }}
+        run: |
+          {
+            echo "### Weekly OWASP ZAP Baseline (Advisory)"
+            echo ""
+            echo "Scanned target: \`${SCANNED_URL}\`"
+            if [ -f report_md.md ]; then
+              echo ""
+              cat report_md.md
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload ZAP report artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zap-baseline-report
+          path: |
+            report_html.html
+            report_md.md
+            report_json.json
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Cleanup ephemeral ZAP stack
+        if: always() && inputs.target_url == ''
+        run: |
+          docker rm -f web api ohmykno-zap-pg 2>/dev/null || true
+          docker network rm ohmykno-zap 2>/dev/null || true
