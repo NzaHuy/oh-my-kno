@@ -307,9 +307,9 @@ jobs:
       - name: Pull, build, and deploy prebuilt Next.js app to Vercel
         id: vercel-deploy
         run: |
-          pnpm dlx vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
-          pnpm dlx vercel@latest build --prod --token="$VERCEL_TOKEN"
-          DEPLOY_URL="$(pnpm dlx vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN" | tail -n 1)"
+          pnpm dlx vercel@69.10.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
+          pnpm dlx vercel@69.10.0 build --prod --token="$VERCEL_TOKEN"
+          DEPLOY_URL="$(pnpm dlx vercel@69.10.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN" | tail -n 1)"
           echo "url=$DEPLOY_URL" >> "$GITHUB_OUTPUT"
 
       - name: Smoke check Vercel Web and /api/health proxy

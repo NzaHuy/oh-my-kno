@@ -1,11 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const TARGET_AUDITS = [
-  { id: 'first-contentful-paint', label: 'FCP', limitMs: 1500, unit: 'ms' },
-  { id: 'largest-contentful-paint', label: 'LCP', limitMs: 2500, unit: 'ms' },
-  { id: 'cumulative-layout-shift', label: 'CLS', limitMs: 0.1, unit: '' },
-  { id: 'total-blocking-time', label: 'TBT', limitMs: 200, unit: 'ms' },
+  { id: 'first-contentful-paint', label: 'FCP', maxValue: 1500, unit: 'ms' },
+  { id: 'largest-contentful-paint', label: 'LCP', maxValue: 2500, unit: 'ms' },
+  { id: 'cumulative-layout-shift', label: 'CLS', maxValue: 0.1, unit: '' },
+  { id: 'total-blocking-time', label: 'TBT', maxValue: 200, unit: 'ms' },
 ];
 
 export function formatMetricValue(value, unit) {
@@ -39,8 +40,8 @@ export function buildLighthouseSummaryMarkdown(manifestEntries) {
   for (const audit of TARGET_AUDITS) {
     const value = lhr?.audits?.[audit.id]?.numericValue;
     const formatted = formatMetricValue(value, audit.unit);
-    const budget = audit.unit === 'ms' ? `<= ${audit.limitMs} ms` : `<= ${audit.limitMs}`;
-    const passed = typeof value === 'number' && value <= audit.limitMs;
+    const budget = audit.unit === 'ms' ? `<= ${audit.maxValue} ms` : `<= ${audit.maxValue}`;
+    const passed = typeof value === 'number' && value <= audit.maxValue;
     lines.push(`| ${audit.label} | ${formatted} | ${budget} | ${passed ? 'PASS' : 'FAIL'} |`);
   }
 
@@ -70,6 +71,6 @@ function main() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main();
 }
