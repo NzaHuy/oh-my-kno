@@ -28,7 +28,10 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=4000
 
-RUN addgroup --system --gid 1001 nodejs \
+RUN apk upgrade --no-cache \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+  && addgroup --system --gid 1001 nodejs \
   && adduser --system --uid 1001 nestjs
 
 COPY --from=prod-deps --chown=nestjs:nodejs /app/node_modules ./node_modules
