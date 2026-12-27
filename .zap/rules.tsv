@@ -1,0 +1,2 @@
+# OWASP ZAP Baseline rules (format: <rule-id>\t<IGNORE|WARN|FAIL>\t<optional-url-regex>)
+# Add documented, temporary exceptions here as needed.

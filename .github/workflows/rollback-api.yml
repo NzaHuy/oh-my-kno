@@ -1,0 +1,60 @@
+name: Rollback API (Fly.io)
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_ref:
+        description: 'Immutable Fly.io image ref (e.g. registry.fly.io/oh-my-kno-api:deployment-...)'
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  rollback-api:
+    name: Rollback Fly.io API Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      FLY_APP_NAME: ${{ vars.FLY_APP_NAME || 'oh-my-kno-api' }}
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      IMAGE_REF: ${{ inputs.image_ref }}
+    steps:
+      - name: Validate token and image reference
+        run: |
+          if [ -z "$FLY_API_TOKEN" ]; then
+            echo "FLY_API_TOKEN secret is required."
+            exit 1
+          fi
+          if [ -z "$IMAGE_REF" ]; then
+            echo "image_ref input is required."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@fc53c09e1bc3be6f54706524e3b82c4f462f77be # 1.5
+
+      - name: Deploy rollback image to Fly.io
+        run: flyctl deploy --config apps/api/fly.toml --app "$FLY_APP_NAME" --image "$IMAGE_REF"
+
+      - name: Smoke check rolled-back API health
+        env:
+          API_URL: ${{ vars.API_PUBLIC_URL }}
+        run: |
+          TARGET="${API_URL:-https://${FLY_APP_NAME}.fly.dev}"
+          for i in $(seq 1 15); do
+            if curl -fsS "${TARGET%/}/api/health"; then
+              echo ""
+              echo "Rollback health check passed: ${TARGET%/}/api/health"
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1

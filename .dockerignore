@@ -1,0 +1,46 @@
+# Dependencies & build artifacts
+**/node_modules
+**/.next
+**/dist
+**/coverage
+.turbo
+.pnpm-store
+**/*.tsbuildinfo
+apps/web/next-env.d.ts
+apps/web/bundle-budget-report.json
+
+# VCS & local-only docs / tooling
+.git
+.gitignore
+docs/
+GLOSSARY.md
+GLOSSARY-MAP.md
+.agents/
+.skills/
+.claude/
+.cursor/
+.gemini/
+.codex/
+.windsurf/
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+skills-lock.json
+.vscode/
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Test & security reports
+e2e/
+playwright-report/
+test-results/
+.lighthouseci/
+semgrep-report.json
+osv-report.json
+trivy-report.json
+prod-sbom.cdx.json
+sbom-*.cdx.json
+*.log
