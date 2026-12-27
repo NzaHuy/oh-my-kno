@@ -183,10 +183,15 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
 
-      - name: Install Playwright Chromium & WebKit browsers
+      - name: Install Playwright Chromium & WebKit browsers and OS deps
+        env:
+          CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
         run: |
-          pnpm exec playwright install chromium webkit
-          sudo pnpm exec playwright install-deps chromium webkit
+          if [ "$CACHE_HIT" = "true" ]; then
+            pnpm exec playwright install-deps chromium webkit
+          else
+            pnpm exec playwright install --with-deps chromium webkit
+          fi
 
       - name: Run 3-viewport Playwright smoke tests
         env:
