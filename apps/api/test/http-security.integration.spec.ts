@@ -3,6 +3,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   HttpException,
@@ -10,8 +11,10 @@ import {
   type INestApplication,
   InternalServerErrorException,
   NotFoundException,
+  Patch,
   PayloadTooLargeException,
   Post,
+  Put,
   UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -52,6 +55,21 @@ class SecurityTestController {
     return body;
   }
 
+  @Put('echo')
+  putEcho(): { ok: true } {
+    return { ok: true };
+  }
+
+  @Patch('echo')
+  patchEcho(): { ok: true } {
+    return { ok: true };
+  }
+
+  @Delete('echo')
+  deleteEcho(): { ok: true } {
+    return { ok: true };
+  }
+
   @Get('boom')
   boom(): never {
     throw new Error('secret database password leaked');
@@ -68,6 +86,8 @@ class SecurityTestController {
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
       code: 'INTERNAL_ERROR',
       message: 'sensitive internal message',
+      details: [{ field: 'secret', code: 'LEAK', message: 'internal detail' }],
+      meta: { sql: 'SELECT * FROM users' },
     });
   }
 
@@ -265,6 +285,22 @@ describe('HTTP security headers, error envelope, CSRF guard, and rate limiting (
       });
     });
 
+    it('returns 415 UNSUPPORTED_MEDIA_TYPE envelope for unsupported JSON charset', async () => {
+      const response = await request(app.getHttpServer())
+        .post('/api/_security-test/echo')
+        .set('Sec-Fetch-Site', 'same-origin')
+        .set('Content-Type', 'application/json; charset=iso-8859-1')
+        .send('{"title":"hello","count":1}')
+        .expect(415);
+
+      expect(response.body).toEqual({
+        statusCode: 415,
+        code: 'UNSUPPORTED_MEDIA_TYPE',
+        message: 'Unsupported request charset.',
+        requestId: response.headers['x-request-id'],
+      });
+    });
+
     it('returns 422 VALIDATION_ERROR envelope with UPPER_SNAKE_CASE Zod details', async () => {
       const response = await request(app.getHttpServer())
         .post('/api/_security-test/echo')
@@ -408,6 +444,8 @@ describe('HTTP security headers, error envelope, CSRF guard, and rate limiting (
           message: 'An unexpected error occurred.',
           requestId: response.headers['x-request-id'],
         });
+        expect(response.body).not.toHaveProperty('details');
+        expect(response.body).not.toHaveProperty('meta');
       }
     });
   });
@@ -431,6 +469,15 @@ describe('HTTP security headers, error envelope, CSRF guard, and rate limiting (
           message: 'Cross-site request blocked.',
           requestId: response.headers['x-request-id'],
         });
+      }
+
+      for (const method of ['put', 'patch', 'delete'] as const) {
+        const response = await request(app.getHttpServer())
+          [method]('/api/_security-test/echo')
+          .set('Sec-Fetch-Site', 'cross-site')
+          .expect(403);
+
+        expect(response.body.code).toBe('CSRF_FORBIDDEN');
       }
     });
 

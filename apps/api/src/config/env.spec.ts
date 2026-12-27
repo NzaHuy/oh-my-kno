@@ -31,7 +31,7 @@ describe('parseApiEnv', () => {
       ...VALID_ENV,
       NODE_ENV: 'production',
       TRUST_PROXY_HOPS: '2',
-      CORS_ORIGIN: 'https://app.example.com, https://admin.example.com',
+      CORS_ORIGIN: 'https://App.Example.com, https://admin.example.com',
       RATE_LIMIT_TTL_MS: '30000',
       RATE_LIMIT_MAX: '50',
     });

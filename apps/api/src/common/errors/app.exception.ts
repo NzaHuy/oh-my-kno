@@ -1,16 +1,16 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
-import { type ErrorCode, type ErrorDetail } from './error-codes';
+import { type ErrorCodeInput, type ErrorDetail } from './error-codes';
 
 export interface AppExceptionOptions {
   statusCode: HttpStatus | number;
-  code: ErrorCode | (string & {});
+  code: ErrorCodeInput;
   message: string;
   details?: ErrorDetail[];
   meta?: Record<string, unknown>;
 }
 
 export class AppException extends HttpException {
-  readonly code: ErrorCode | (string & {});
+  readonly code: ErrorCodeInput;
   readonly details?: ErrorDetail[];
   readonly meta?: Record<string, unknown>;
 

@@ -1,9 +1,15 @@
 import { HttpStatus } from '@nestjs/common';
-import { ERROR_CODES, type ErrorCode, type ErrorDetail, type ErrorEnvelope } from './error-codes';
+import {
+  ERROR_CODES,
+  type ErrorCode,
+  type ErrorCodeInput,
+  type ErrorDetail,
+  type ErrorEnvelope,
+} from './error-codes';
 
 export interface FormatErrorEnvelopeInput {
   statusCode: number;
-  code: ErrorCode | (string & {});
+  code: ErrorCodeInput;
   message: string;
   requestId: string;
   details?: ErrorDetail[];

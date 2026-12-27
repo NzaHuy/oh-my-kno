@@ -15,22 +15,25 @@ import { getOrCreateRequestId, type RequestWithId } from '../middleware/request-
 
 const SAFE_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
+type HeaderState =
+  { state: 'absent' } | { state: 'duplicated' } | { state: 'present'; value: string };
+
 function getHeader(
   headers: Record<string, string | string[] | undefined>,
   name: string,
-): { present: boolean; value?: string; duplicated: boolean } {
+): HeaderState {
   const raw = headers[name];
   if (raw === undefined) {
-    return { present: false, duplicated: false };
+    return { state: 'absent' };
   }
   if (Array.isArray(raw)) {
-    return { present: true, duplicated: true };
+    return { state: 'duplicated' };
   }
   const trimmed = raw.trim();
   if (trimmed.length === 0) {
-    return { present: false, duplicated: false };
+    return { state: 'absent' };
   }
-  return { present: true, value: trimmed.toLowerCase(), duplicated: false };
+  return { state: 'present', value: trimmed.toLowerCase() };
 }
 
 @Injectable()
@@ -55,26 +58,26 @@ export class CsrfGuard implements CanActivate {
     const origin = getHeader(request.headers, 'origin');
     const cookie = getHeader(request.headers, 'cookie');
 
-    if (secFetchSite.duplicated || origin.duplicated) {
+    if (secFetchSite.state === 'duplicated' || origin.state === 'duplicated') {
       this.reject(request, response, 'duplicate security headers');
     }
 
-    if (origin.present && (!origin.value || !this.allowedOrigins.has(origin.value))) {
-      this.reject(request, response, `disallowed Origin "${origin.value ?? ''}"`);
+    if (origin.state === 'present' && !this.allowedOrigins.has(origin.value)) {
+      this.reject(request, response, `disallowed Origin "${origin.value}"`);
     }
 
-    if (secFetchSite.present) {
+    if (secFetchSite.state === 'present') {
       if (secFetchSite.value === 'same-origin' || secFetchSite.value === 'none') {
         return true;
       }
-      this.reject(request, response, `disallowed Sec-Fetch-Site "${secFetchSite.value ?? ''}"`);
+      this.reject(request, response, `disallowed Sec-Fetch-Site "${secFetchSite.value}"`);
     }
 
-    if (origin.present) {
+    if (origin.state === 'present') {
       return true;
     }
 
-    if (cookie.present) {
+    if (cookie.state === 'present') {
       this.reject(request, response, 'missing Sec-Fetch-Site and Origin on cookie request');
     }
 

@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
 const NODE_ENV_VALUES = ['development', 'test', 'production'] as const;
-const DEFAULT_DEV_CORS_ORIGIN = 'http://localhost:3000,http://127.0.0.1:3000';
 const DEFAULT_DEV_CORS_ORIGINS = ['http://localhost:3000', 'http://127.0.0.1:3000'];
 
 function parseOriginList(raw: string): { origins: string[]; invalidEntry?: string } {
@@ -24,12 +23,12 @@ function parseOriginList(raw: string): { origins: string[]; invalidEntry?: strin
     }
 
     const isHttpOrigin = parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:';
-    if (!isHttpOrigin || parsedUrl.origin !== entry) {
+    if (!isHttpOrigin || parsedUrl.origin !== entry.toLowerCase()) {
       return { origins: [], invalidEntry: entry };
     }
 
-    if (!origins.includes(entry)) {
-      origins.push(entry);
+    if (!origins.includes(parsedUrl.origin)) {
+      origins.push(parsedUrl.origin);
     }
   }
 
@@ -68,22 +67,24 @@ export const apiEnvSchema = z
       return;
     }
 
-    const effectiveCorsOrigin = rawCorsOrigin || DEFAULT_DEV_CORS_ORIGIN;
-    const { invalidEntry } = parseOriginList(effectiveCorsOrigin);
-    if (invalidEntry !== undefined) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['CORS_ORIGIN'],
-        message: `Invalid origin "${invalidEntry}". Expected exact http:// or https:// origin without trailing slash or path.`,
-      });
+    if (rawCorsOrigin) {
+      const { invalidEntry } = parseOriginList(rawCorsOrigin);
+      if (invalidEntry !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['CORS_ORIGIN'],
+          message: `Invalid origin "${invalidEntry}". Expected exact http:// or https:// origin without trailing slash or path.`,
+        });
+      }
     }
   })
   .transform((data) => {
-    const rawCorsOrigin = data.CORS_ORIGIN?.trim() || DEFAULT_DEV_CORS_ORIGIN;
-    const { origins } = parseOriginList(rawCorsOrigin);
+    const rawCorsOrigin = data.CORS_ORIGIN?.trim();
     return {
       ...data,
-      CORS_ORIGIN: origins,
+      CORS_ORIGIN: rawCorsOrigin
+        ? parseOriginList(rawCorsOrigin).origins
+        : DEFAULT_DEV_CORS_ORIGINS,
     };
   });
 
