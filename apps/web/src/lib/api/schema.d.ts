@@ -28,6 +28,20 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ErrorResponseDto: {
+            code: string;
+            details?: {
+                code: string;
+                field: string;
+                message: string;
+            }[];
+            message: string;
+            meta?: {
+                [key: string]: unknown;
+            };
+            requestId: string;
+            statusCode: number;
+        };
         HealthResponseDto: {
             /** @enum {string} */
             status: "ok";

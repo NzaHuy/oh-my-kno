@@ -5,6 +5,7 @@ import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { cleanupOpenApiDoc } from 'nestjs-zod';
 import { AppModule } from '../app.module';
+import { ErrorResponseDto } from '../common/errors/error-response.dto';
 
 function sortKeysDeep(value: unknown): unknown {
   if (Array.isArray(value)) {
@@ -37,7 +38,9 @@ async function generateOpenApi(): Promise<void> {
     .setVersion('1.0.0')
     .build();
 
-  const rawDocument = SwaggerModule.createDocument(app, config);
+  const rawDocument = SwaggerModule.createDocument(app, config, {
+    extraModels: [ErrorResponseDto],
+  });
   const document = cleanupOpenApiDoc(rawDocument);
   const deterministicDocument = sortKeysDeep(document);
 
