@@ -20,6 +20,67 @@ describe('parseApiEnv', () => {
     expect(env.PORT).toBe(4000);
     expect(env.DATABASE_URL).toBe(VALID_ENV.DATABASE_URL);
     expect(env.S3_BUCKET).toBe('oh-my-kno-local');
+    expect(env.TRUST_PROXY_HOPS).toBe(0);
+    expect(env.CORS_ORIGIN).toEqual(['http://localhost:3000', 'http://127.0.0.1:3000']);
+    expect(env.RATE_LIMIT_TTL_MS).toBe(60_000);
+    expect(env.RATE_LIMIT_MAX).toBe(100);
+  });
+
+  it('parses comma-separated CORS_ORIGIN, TRUST_PROXY_HOPS, and rate limit overrides', () => {
+    const env = parseApiEnv({
+      ...VALID_ENV,
+      NODE_ENV: 'production',
+      TRUST_PROXY_HOPS: '2',
+      CORS_ORIGIN: 'https://App.Example.com, https://admin.example.com',
+      RATE_LIMIT_TTL_MS: '30000',
+      RATE_LIMIT_MAX: '50',
+    });
+
+    expect(env.TRUST_PROXY_HOPS).toBe(2);
+    expect(env.CORS_ORIGIN).toEqual(['https://app.example.com', 'https://admin.example.com']);
+    expect(env.RATE_LIMIT_TTL_MS).toBe(30_000);
+    expect(env.RATE_LIMIT_MAX).toBe(50);
+  });
+
+  it('requires CORS_ORIGIN in production', () => {
+    expect(() =>
+      parseApiEnv({
+        ...VALID_ENV,
+        NODE_ENV: 'production',
+      }),
+    ).toThrowError(/CORS_ORIGIN/);
+  });
+
+  it('rejects malformed or wildcard CORS_ORIGIN entries', () => {
+    expect(() =>
+      parseApiEnv({
+        ...VALID_ENV,
+        CORS_ORIGIN: '*',
+      }),
+    ).toThrowError(/CORS_ORIGIN/);
+
+    expect(() =>
+      parseApiEnv({
+        ...VALID_ENV,
+        CORS_ORIGIN: 'https://app.example.com/',
+      }),
+    ).toThrowError(/CORS_ORIGIN/);
+
+    expect(() =>
+      parseApiEnv({
+        ...VALID_ENV,
+        CORS_ORIGIN: 'https://app.example.com/subpath',
+      }),
+    ).toThrowError(/CORS_ORIGIN/);
+  });
+
+  it('rejects negative or non-integer TRUST_PROXY_HOPS', () => {
+    expect(() =>
+      parseApiEnv({
+        ...VALID_ENV,
+        TRUST_PROXY_HOPS: '-1',
+      }),
+    ).toThrowError(/TRUST_PROXY_HOPS/);
   });
 
   it('fails fast with descriptive errors when required variables are missing', () => {
