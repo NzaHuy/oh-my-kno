@@ -150,6 +150,8 @@ jobs:
           docker run -d --name api --network ohmykno-ci \
             -e NODE_ENV=production \
             -e PORT=4000 \
+            -e TRUST_PROXY_HOPS=0 \
+            -e CORS_ORIGIN=http://127.0.0.1:3000,http://localhost:3000 \
             -e DATABASE_URL=postgresql://ohmykno:ohmykno_ci_password@ohmykno-pg:5432/ohmykno_test \
             -e S3_ENDPOINT=http://127.0.0.1:8333 \
             -e S3_REGION=us-east-1 \
