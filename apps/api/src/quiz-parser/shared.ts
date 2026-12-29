@@ -160,6 +160,26 @@ export class DiagnosticCollector {
     private readonly maxPerSeverity: number = QUIZ_PARSER_LIMITS.MAX_DIAGNOSTICS_PER_SEVERITY,
   ) {}
 
+  private pushBounded(target: ParseDiagnostic[], entry: ParseDiagnostic): void {
+    if (this.maxPerSeverity <= 0) {
+      return;
+    }
+    if (target.length < this.maxPerSeverity) {
+      target.push(entry);
+      return;
+    }
+    // Keep only the lowest (line, column, code) diagnostics to bound memory on 5 MB inputs
+    let worstIdx = 0;
+    for (let i = 1; i < target.length; i++) {
+      if (compareDiagnostics(target[i]!, target[worstIdx]!) > 0) {
+        worstIdx = i;
+      }
+    }
+    if (compareDiagnostics(entry, target[worstIdx]!) < 0) {
+      target[worstIdx] = entry;
+    }
+  }
+
   addError(params: {
     line: number;
     column?: number;
@@ -171,7 +191,7 @@ export class DiagnosticCollector {
     meta?: DiagnosticMeta;
   }): void {
     this.totalErrorCount++;
-    this.errorsList.push({
+    this.pushBounded(this.errorsList, {
       severity: 'error',
       ...params,
     });
@@ -188,7 +208,7 @@ export class DiagnosticCollector {
     meta?: DiagnosticMeta;
   }): void {
     this.totalWarningCount++;
-    this.warningsList.push({
+    this.pushBounded(this.warningsList, {
       severity: 'warning',
       ...params,
     });

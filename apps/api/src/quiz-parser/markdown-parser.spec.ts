@@ -223,4 +223,53 @@ describe('parseQuizMarkdown', () => {
     expect(res.valid).toBe(true);
     expect(res.quizSet?.title).toBe('Untitled Quiz Set');
   });
+
+  it('rejects YAML aliases in frontmatter and non-string title/description/tags', () => {
+    const mdAlias = [
+      '---',
+      'title: &t "Quiz Title"',
+      'description: *t',
+      '---',
+      '### Q1: Hello',
+      '- [x] A',
+      '- [ ] B',
+    ].join('\n');
+    const r1 = parseQuizMarkdown(mdAlias);
+    expect(r1.canImport).toBe(false);
+    expect(r1.errors.some((e) => e.code === QUIZ_PARSE_CODES.INVALID_FRONTMATTER)).toBe(true);
+
+    const mdTypes = [
+      '---',
+      'title: 123',
+      'tags:',
+      '  - ok',
+      '  - 456',
+      '---',
+      '### Q1: Hello',
+      '- [x] A',
+      '- [ ] B',
+    ].join('\n');
+    const r2 = parseQuizMarkdown(mdTypes);
+    expect(r2.canImport).toBe(false);
+    expect(r2.errors.some((e) => e.field === 'title')).toBe(true);
+    expect(r2.errors.some((e) => e.field === 'tags' && e.line === 5)).toBe(true);
+  });
+
+  it('closes multi-line $$ math blocks with trailing whitespace and unescapes --\\>', () => {
+    const md = [
+      '### Q1',
+      '<!-- source: A --\\> B; section: S -->',
+      '$$',
+      'x^2 + 1',
+      '$$   ',
+      '- [x] Yes',
+      '- [ ] No',
+    ].join('\n');
+    const res = parseQuizMarkdown(md);
+    expect(res.valid).toBe(true);
+    expect(res.quizSet?.questions[0]?.sourceRef).toEqual({
+      documentTitle: 'A --> B',
+      section: 'S',
+    });
+  });
 });

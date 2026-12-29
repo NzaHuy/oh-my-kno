@@ -5,7 +5,6 @@ import {
   inferQuestionType,
   isDifficultyLevel,
   isQuestionType,
-  isTrueFalseOptionPair,
   isUuid,
   preflightInput,
   stripMarkdownExtension,
@@ -106,11 +105,15 @@ function updateFenceState(
     return current;
   }
 
-  // math fence closes on line ending with $$ or containing $$
-  if (/^\$\$[ \t]*$/.test(trimmed) || trimmed.endsWith('$$')) {
+  // math fence closes on line ending with $$ (ignoring trailing whitespace)
+  if (trimmed.trimEnd().endsWith('$$')) {
     return null;
   }
   return current;
+}
+
+function unescapeMetadataValue(raw: string): string {
+  return raw.replace(/--\\>/g, '-->');
 }
 
 function splitEscapedSemicolons(raw: string): string[] {
@@ -124,13 +127,13 @@ function splitEscapedSemicolons(raw: string): string[] {
       continue;
     }
     if (ch === ';') {
-      parts.push(buf);
+      parts.push(unescapeMetadataValue(buf));
       buf = '';
       continue;
     }
     buf += ch;
   }
-  parts.push(buf);
+  parts.push(unescapeMetadataValue(buf));
   return parts;
 }
 
@@ -408,7 +411,7 @@ function parseQuestionBlock(
 
   let phase: 'prompt' | 'options' | 'after' = 'prompt';
   let fence: FenceState | null = null;
-  let pendingBlankLines: { line: number; text: string }[] = [];
+  let pendingBlankCount = 0;
 
   for (let i = cursor; i < bodyLines.length; i++) {
     const entry = bodyLines[i]!;
@@ -440,17 +443,16 @@ function parseQuestionBlock(
       const currentOption = rawOptions[rawOptions.length - 1]!;
 
       if (text.trim().length === 0) {
-        pendingBlankLines.push(entry);
+        pendingBlankCount++;
         continue;
       }
 
       if (fence !== null) {
         // Inside an open fence within an option: append blanks + line unconditionally
-        for (const b of pendingBlankLines) {
+        for (let k = 0; k < pendingBlankCount; k++) {
           currentOption.lines.push('');
-          void b;
         }
-        pendingBlankLines = [];
+        pendingBlankCount = 0;
         currentOption.lines.push(text);
         fence = updateFenceState(fence, text, lineNo);
         continue;
@@ -458,7 +460,7 @@ function parseQuestionBlock(
 
       const taskMatch = TASK_ITEM_RE.exec(text);
       if (taskMatch) {
-        pendingBlankLines = [];
+        pendingBlankCount = 0;
         rawOptions.push({
           line: lineNo,
           checked: (taskMatch[2] ?? ' ').toLowerCase() === 'x',
@@ -469,11 +471,10 @@ function parseQuestionBlock(
 
       // Check CommonMark continuation indent (>= 2 spaces or 1 tab)
       if (text.startsWith('  ') || text.startsWith('\t')) {
-        for (const b of pendingBlankLines) {
+        for (let k = 0; k < pendingBlankCount; k++) {
           currentOption.lines.push('');
-          void b;
         }
-        pendingBlankLines = [];
+        pendingBlankCount = 0;
         currentOption.lines.push(text);
         fence = updateFenceState(fence, text, lineNo);
         continue;
@@ -481,7 +482,7 @@ function parseQuestionBlock(
 
       // Otherwise transition to trailing/explanation phase
       phase = 'after';
-      pendingBlankLines = [];
+      pendingBlankCount = 0;
       afterOptionsLines.push(entry);
       continue;
     }
@@ -738,9 +739,6 @@ function parseQuestionBlock(
     }
   } else {
     resolvedType = inferQuestionType(options, correctOptionIds.length);
-    if (resolvedType === 'true_false' && !isTrueFalseOptionPair(options)) {
-      resolvedType = 'single_choice';
-    }
   }
 
   if (blockHasError) {

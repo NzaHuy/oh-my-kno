@@ -1,4 +1,4 @@
-import { LineCounter, isMap, isPair, isScalar, isSeq, parseDocument } from 'yaml';
+import { LineCounter, isAlias, isMap, isPair, isScalar, isSeq, parseDocument } from 'yaml';
 import { QUIZ_PARSER_LIMITS, QUIZ_PARSE_CODES } from './constants';
 import { DiagnosticCollector, deduplicateTags, isUuid } from './shared';
 import type { ParsedSourceDocument } from './types';
@@ -100,6 +100,7 @@ export function parseMarkdownFrontmatter(
   let sourceDocumentTitle: string | undefined;
   let sourceDocumentId: string | undefined;
   let sourceDocumentIdLine = 2;
+  let tagsLine = 2;
   const rawTags: string[] = [];
 
   for (const item of doc.contents.items) {
@@ -108,6 +109,18 @@ export function parseMarkdownFrontmatter(
     }
     const key = String(item.key.value ?? '');
     const keyLine = getLineOfOffset(item.key.range?.[0]);
+
+    if (isAlias(item.value)) {
+      collector.addError({
+        line: keyLine,
+        column: 1,
+        code: QUIZ_PARSE_CODES.INVALID_FRONTMATTER,
+        field: key,
+        message: 'YAML aliases are not allowed in frontmatter.',
+      });
+      hasBlockingError = true;
+      continue;
+    }
 
     if (!KNOWN_FRONTMATTER_KEYS.has(key)) {
       collector.addWarning({
@@ -122,8 +135,8 @@ export function parseMarkdownFrontmatter(
     }
 
     if (key === 'title') {
-      if (!isScalar(item.value) || item.value.value === null || item.value.value === undefined) {
-        if (item.value && !isScalar(item.value)) {
+      if (!isScalar(item.value) || typeof item.value.value !== 'string') {
+        if (item.value && !(isScalar(item.value) && item.value.value === null)) {
           collector.addError({
             line: keyLine,
             column: 1,
@@ -135,7 +148,7 @@ export function parseMarkdownFrontmatter(
         }
         continue;
       }
-      const trimmed = String(item.value.value).trim();
+      const trimmed = item.value.value.trim();
       if (trimmed.length > QUIZ_PARSER_LIMITS.MAX_TITLE_LENGTH) {
         collector.addError({
           line: keyLine,
@@ -153,8 +166,8 @@ export function parseMarkdownFrontmatter(
     }
 
     if (key === 'description') {
-      if (!isScalar(item.value) || item.value.value === null || item.value.value === undefined) {
-        if (item.value && !isScalar(item.value)) {
+      if (!isScalar(item.value) || typeof item.value.value !== 'string') {
+        if (item.value && !(isScalar(item.value) && item.value.value === null)) {
           collector.addError({
             line: keyLine,
             column: 1,
@@ -166,7 +179,7 @@ export function parseMarkdownFrontmatter(
         }
         continue;
       }
-      const trimmed = String(item.value.value).trim();
+      const trimmed = item.value.value.trim();
       if (trimmed.length > QUIZ_PARSER_LIMITS.MAX_DESCRIPTION_LENGTH) {
         collector.addError({
           line: keyLine,
@@ -187,26 +200,35 @@ export function parseMarkdownFrontmatter(
     }
 
     if (key === 'tags') {
+      tagsLine = keyLine;
       if (!item.value || (isScalar(item.value) && item.value.value === null)) {
         continue;
       }
       if (isSeq(item.value)) {
         for (const seqItem of item.value.items) {
-          if (
-            !isScalar(seqItem) ||
-            (typeof seqItem.value !== 'string' && typeof seqItem.value !== 'number')
-          ) {
+          if (isAlias(seqItem)) {
             collector.addError({
-              line: keyLine,
+              line: getLineOfOffset(seqItem.range?.[0]),
+              column: 1,
+              code: QUIZ_PARSE_CODES.INVALID_FRONTMATTER,
+              field: 'tags',
+              message: 'YAML aliases are not allowed in frontmatter.',
+            });
+            hasBlockingError = true;
+            continue;
+          }
+          if (!isScalar(seqItem) || typeof seqItem.value !== 'string') {
+            collector.addError({
+              line: getLineOfOffset(seqItem.range?.[0]),
               column: 1,
               code: QUIZ_PARSE_CODES.INVALID_FRONTMATTER,
               field: 'tags',
               message: 'Frontmatter "tags" list items must be strings.',
             });
             hasBlockingError = true;
-            break;
+            continue;
           }
-          const t = String(seqItem.value).trim();
+          const t = seqItem.value.trim();
           if (t.length === 0) {
             collector.addWarning({
               line: getLineOfOffset(seqItem.range?.[0]),
@@ -307,7 +329,7 @@ export function parseMarkdownFrontmatter(
   let tags = dedupedTags;
   if (dedupedTags.length > QUIZ_PARSER_LIMITS.MAX_TAGS) {
     collector.addWarning({
-      line: 2,
+      line: tagsLine,
       column: 1,
       code: QUIZ_PARSE_CODES.TOO_MANY_TAGS_IGNORED,
       field: 'tags',

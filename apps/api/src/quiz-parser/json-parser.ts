@@ -206,7 +206,7 @@ function parseOptionalUuid(
   field: string,
   collector: DiagnosticCollector,
 ): string | undefined {
-  const value = parseOptionalString(prop, field, 64, collector, true);
+  const value = parseOptionalString(prop, field, 256, collector, true);
   if (!value) {
     return undefined;
   }
@@ -497,7 +497,6 @@ function parseQuestion(
   const options: ParsedQuizOption[] = [];
   const optionIds = new Set<string>();
   const optionTexts = new Set<string>();
-  let optionsValid = false;
 
   if (!optionsProp) {
     reportMissingRequired(node, 'options', path, collector);
@@ -511,7 +510,6 @@ function parseQuestion(
       meta: { expected: 'array', actual: optionsProp.value.kind },
     });
   } else {
-    optionsValid = true;
     const arr = optionsProp.value;
     if (type === 'true_false') {
       if (arr.items.length !== QUIZ_PARSER_LIMITS.TRUE_FALSE_OPTIONS) {
@@ -554,7 +552,6 @@ function parseQuestion(
           message: `Option at index ${i} must be an object.`,
           meta: { expected: 'object', actual: optNode.kind },
         });
-        optionsValid = false;
         continue;
       }
 
@@ -609,8 +606,6 @@ function parseQuestion(
 
       if (optId && optText) {
         options.push({ id: optId, text: optText });
-      } else {
-        optionsValid = false;
       }
     }
   }
@@ -671,7 +666,7 @@ function parseQuestion(
       }
       seenCorrectIds.add(cid);
 
-      if (optionsValid && !optionIds.has(cid)) {
+      if (optionIds.size > 0 && !optionIds.has(cid)) {
         collector.addError({
           line: item.span.line,
           column: item.span.column,
@@ -698,7 +693,7 @@ function parseQuestion(
     } else if (type === 'multiple_choice') {
       if (
         correctOptionIds.length < 1 ||
-        (optionsValid && correctOptionIds.length > options.length)
+        (optionIds.size > 0 && correctOptionIds.length > optionIds.size)
       ) {
         collector.addError({
           line: arr.span.line,
