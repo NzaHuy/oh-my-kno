@@ -80,9 +80,17 @@ jobs:
             oh-my-kno-api:zap \
             node dist/src/database/migrate.js
 
+          DOCKER_HOST_IP="$(ip -4 addr show docker0 | awk '/inet / {print $2}' | cut -d/ -f1 | head -n1)"
+          if [ -z "$DOCKER_HOST_IP" ]; then
+            echo "Failed to determine docker0 IPv4 address." >&2
+            exit 1
+          fi
+
           docker run -d --name api --network ohmykno-zap \
             -e NODE_ENV=production \
             -e PORT=4000 \
+            -e TRUST_PROXY_HOPS=0 \
+            -e "CORS_ORIGIN=http://127.0.0.1:3000,http://localhost:3000,http://${DOCKER_HOST_IP}:3000" \
             -e DATABASE_URL=postgresql://ohmykno:ohmykno_ci_password@ohmykno-zap-pg:5432/ohmykno_test \
             -e S3_ENDPOINT=http://127.0.0.1:8333 \
             -e S3_REGION=us-east-1 \
@@ -102,7 +110,6 @@ jobs:
             sleep 1
           done
 
-          DOCKER_HOST_IP="$(ip -4 addr show docker0 | awk '/inet / {print $2}' | cut -d/ -f1)"
           echo "url=http://${DOCKER_HOST_IP}:3000" >> "$GITHUB_OUTPUT"
 
       - name: Run OWASP ZAP Baseline Scan
