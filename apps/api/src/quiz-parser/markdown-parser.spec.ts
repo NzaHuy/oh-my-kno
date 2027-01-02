@@ -272,4 +272,134 @@ describe('parseQuizMarkdown', () => {
       section: 'S',
     });
   });
+
+  it('covers frontmatter edge cases (syntax error, non-map root, empty, comma tags, limits, sourceDocumentId)', () => {
+    const badYaml = '---\ntitle: [unclosed\n---\n### Q1: P\n- [x] A\n- [ ] B';
+    expect(parseQuizMarkdown(badYaml).errors[0]?.code).toBe(QUIZ_PARSE_CODES.INVALID_FRONTMATTER);
+
+    const nonMap = '---\n- item1\n- item2\n---\n### Q1: P\n- [x] A\n- [ ] B';
+    expect(parseQuizMarkdown(nonMap).errors[0]?.code).toBe(QUIZ_PARSE_CODES.INVALID_FRONTMATTER);
+
+    const emptyFm = '---\n   \n---\n### Q1: P\n- [x] A\n- [ ] B';
+    expect(parseQuizMarkdown(emptyFm).valid).toBe(true);
+
+    const longTitleDesc = [
+      '---',
+      `title: "${'a'.repeat(210)}"`,
+      `description: "${'b'.repeat(2010)}"`,
+      `sourceDocument: "${'c'.repeat(260)}"`,
+      'sourceDocumentId: not-a-uuid',
+      '---',
+      '### Q1: P',
+      '- [x] A',
+      '- [ ] B',
+    ].join('\n');
+    const rLong = parseQuizMarkdown(longTitleDesc);
+    expect(rLong.canImport).toBe(false);
+    expect(rLong.errors.filter((e) => e.code === QUIZ_PARSE_CODES.FIELD_TOO_LONG)).toHaveLength(3);
+    expect(rLong.warnings.some((w) => w.code === QUIZ_PARSE_CODES.INVALID_SOURCE_ID)).toBe(true);
+
+    const commaTags = [
+      '---',
+      'title: Comma Tags',
+      `tags: "one, two, , ${'z'.repeat(55)}"`,
+      'sourceDocumentId: 550e8400-e293-41d4-a716-446655440000',
+      '---',
+      '### Q1: P',
+      '- [x] A',
+      '- [ ] B',
+    ].join('\n');
+    const rComma = parseQuizMarkdown(commaTags);
+    expect(rComma.valid).toBe(true);
+    expect(rComma.quizSet?.tags).toEqual(['one', 'two']);
+    expect(rComma.warnings.some((w) => w.code === QUIZ_PARSE_CODES.TAG_TOO_LONG_IGNORED)).toBe(
+      true,
+    );
+    expect(rComma.warnings.some((w) => w.code === QUIZ_PARSE_CODES.MISSING_SOURCE_TITLE)).toBe(
+      true,
+    );
+
+    const listTagWarnings = [
+      '---',
+      'title: List Warnings',
+      'tags:',
+      '  - ""',
+      `  - "${'y'.repeat(55)}"`,
+      ...Array.from({ length: 21 }, (_, i) => `  - tag-${i}`),
+      '---',
+      '### Q1: P',
+      '- [x] A',
+      '- [ ] B',
+    ].join('\n');
+    const rList = parseQuizMarkdown(listTagWarnings);
+    expect(rList.valid).toBe(true);
+    expect(rList.quizSet?.tags).toHaveLength(20);
+    expect(rList.warnings.some((w) => w.code === QUIZ_PARSE_CODES.EMPTY_TAG_IGNORED)).toBe(true);
+    expect(rList.warnings.some((w) => w.code === QUIZ_PARSE_CODES.TOO_MANY_TAGS_IGNORED)).toBe(
+      true,
+    );
+
+    const badTagsScalar = '---\ntags: 123\n---\n### Q1: P\n- [x] A\n- [ ] B';
+    expect(parseQuizMarkdown(badTagsScalar).canImport).toBe(false);
+  });
+
+  it('covers block error paths (empty prompt, empty/too-many options, type conflicts, invalid metadata, unclosed explanation fence)', () => {
+    const md = [
+      '### Q1',
+      '<!-- bare-entry; page: 0; sourceId: 550e8400-e293-41d4-a716-446655440000 -->',
+      '- [x] A',
+      '- [ ] B',
+      '',
+      '### Q2: Only one option',
+      '- [x] A',
+      '',
+      '### Q3: Empty option',
+      '- [x] ',
+      '- [ ] B',
+      '',
+      '### Q4: Too many options',
+      ...Array.from({ length: 11 }, (_, i) => `- [${i === 0 ? 'x' : ' '}] opt ${i}`),
+      '',
+      '### Q5: single_choice conflict',
+      '<!-- type: single_choice -->',
+      '- [x] A',
+      '- [x] B',
+      '',
+      '### Q6: true_false option count conflict',
+      '<!-- type: true_false -->',
+      '- [x] A',
+      '- [ ] B',
+      '- [ ] C',
+      '',
+      '### Q7: true_false multi-correct conflict',
+      '<!-- type: true_false -->',
+      '- [x] True',
+      '- [x] False',
+      '',
+      '### Q8: Long prompt and option',
+      'x'.repeat(10_005),
+      `- [x] ${'o'.repeat(2005)}`,
+      '- [ ] B',
+      '',
+      '### Q9: Unclosed fence in explanation',
+      '- [x] A',
+      '- [ ] B',
+      '> ```js',
+      '> const a = 1;',
+    ].join('\n');
+
+    const res = parseQuizMarkdown(md);
+    expect(res.canImport).toBe(false);
+    const eCodes = res.errors.map((e) => e.code);
+    const wCodes = res.warnings.map((w) => w.code);
+    expect(eCodes).toContain(QUIZ_PARSE_CODES.EMPTY_PROMPT);
+    expect(eCodes).toContain(QUIZ_PARSE_CODES.INVALID_OPTIONS_COUNT);
+    expect(eCodes).toContain(QUIZ_PARSE_CODES.EMPTY_OPTION_TEXT);
+    expect(eCodes).toContain(QUIZ_PARSE_CODES.TYPE_OVERRIDE_CONFLICT);
+    expect(eCodes).toContain(QUIZ_PARSE_CODES.FIELD_TOO_LONG);
+    expect(eCodes).toContain(QUIZ_PARSE_CODES.UNCLOSED_FENCE);
+    expect(wCodes).toContain(QUIZ_PARSE_CODES.UNKNOWN_METADATA_KEY);
+    expect(wCodes).toContain(QUIZ_PARSE_CODES.INVALID_PAGE_METADATA);
+    expect(wCodes).toContain(QUIZ_PARSE_CODES.MISSING_SOURCE_TITLE);
+  });
 });

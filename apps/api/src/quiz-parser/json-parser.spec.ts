@@ -204,4 +204,175 @@ describe('parseQuizJson', () => {
     expect(res.canImport).toBe(false);
     expect(res.errors[0]?.code).toBe(QUIZ_PARSE_CODES.TOO_MANY_QUESTIONS);
   });
+
+  it('covers strict RFC 8259 syntax edge cases (escapes, surrogates, numbers, literals, unterminated tokens)', () => {
+    // Valid escapes + valid UTF-16 surrogate pair (emoji) + negative/float/exponent numbers
+    const valid =
+      '{"title":"a\\b\\f\\n\\r\\t\\/\\\\\\"\\u0041\\uD83D\\uDE00 😀","questions":[{"type":"single_choice","prompt":"Q","options":[{"id":"a","text":"1"},{"id":"b","text":"2"}],"correctOptionIds":["a"],"sourceRef":{"documentTitle":"D","page":1}}]}';
+    expect(parseQuizJson(valid).valid).toBe(true);
+
+    // Unterminated / invalid syntax cases
+    const cases: Array<[string, string]> = [
+      ['   ', QUIZ_PARSE_CODES.EMPTY_INPUT],
+      ['{"a":', QUIZ_PARSE_CODES.JSON_SYNTAX_ERROR],
+      ['{"a": 1', QUIZ_PARSE_CODES.JSON_SYNTAX_ERROR],
+      ['{a: 1}', QUIZ_PARSE_CODES.JSON_SYNTAX_ERROR],
+      ['{"a" 1}', QUIZ_PARSE_CODES.JSON_SYNTAX_ERROR],
+      ['{"a": 1 2}', QUIZ_PARSE_CODES.JSON_SYNTAX_ERROR],
+      ['[1', QUIZ_PARSE_CODES.JSON_SYNTAX_ERROR],
+      ['[1,]', QUIZ_PARSE_CODES.JSON_SYNTAX_ERROR],
+      ['[1 2]', QUIZ_PARSE_CODES.JSON_SYNTAX_ERROR],
+      ['{"a": "unterminated', QUIZ_PARSE_CODES.JSON_SYNTAX_ERROR],
+      ['{"a": "\x01"}', QUIZ_PARSE_CODES.INVALID_CONTROL_CHAR],
+      ['{"a": "\\u0000"}', QUIZ_PARSE_CODES.INVALID_CONTROL_CHAR],
+      ['{"a": "\\u00"}', QUIZ_PARSE_CODES.INVALID_UNICODE_ESCAPE],
+      ['{"a": "\\uZZZZ"}', QUIZ_PARSE_CODES.INVALID_UNICODE_ESCAPE],
+      ['{"a": "\\uDC00"}', QUIZ_PARSE_CODES.INVALID_UNICODE_ESCAPE],
+      ['{"a": "\\uD83D\\u0041"}', QUIZ_PARSE_CODES.INVALID_UNICODE_ESCAPE],
+      ['{"a": "\\x"}', QUIZ_PARSE_CODES.JSON_SYNTAX_ERROR],
+      ['{"a": "\\', QUIZ_PARSE_CODES.JSON_SYNTAX_ERROR],
+      ['{"a": -}', QUIZ_PARSE_CODES.JSON_SYNTAX_ERROR],
+      ['{"a": 1.}', QUIZ_PARSE_CODES.JSON_SYNTAX_ERROR],
+      ['{"a": 1e}', QUIZ_PARSE_CODES.JSON_SYNTAX_ERROR],
+      ['{"a": 1e+}', QUIZ_PARSE_CODES.JSON_SYNTAX_ERROR],
+      ['{"a": tru}', QUIZ_PARSE_CODES.JSON_SYNTAX_ERROR],
+      ['{"a": nul}', QUIZ_PARSE_CODES.JSON_SYNTAX_ERROR],
+      ['{"a": fals}', QUIZ_PARSE_CODES.JSON_SYNTAX_ERROR],
+      ['{"a": @}', QUIZ_PARSE_CODES.JSON_SYNTAX_ERROR],
+      ['{"a": -1.5e-2}', QUIZ_PARSE_CODES.MISSING_REQUIRED_FIELD],
+    ];
+
+    for (const [input, expectedCode] of cases) {
+      const r = parseQuizJson(input);
+      expect(r.valid, `expected invalid for: ${input}`).toBe(false);
+      expect(r.errors[0]?.code, `unexpected code for: ${input}`).toBe(expectedCode);
+    }
+  });
+
+  it('covers schema validation error paths across root, tags, sourceDocument, questions, options, and sourceRef', () => {
+    // Non-object root
+    const nonObj = parseQuizJson('[]');
+    expect(nonObj.errors[0]?.code).toBe(QUIZ_PARSE_CODES.INVALID_TYPE);
+
+    // Empty questions array
+    const emptyQ = parseQuizJson('{"title":"T","questions":[]}');
+    expect(emptyQ.errors[0]?.code).toBe(QUIZ_PARSE_CODES.NO_VALID_QUESTIONS);
+
+    // Non-array questions & non-array tags & non-object sourceDocument
+    const badTop = parseQuizJson(
+      JSON.stringify({
+        title: 123,
+        id: '   ',
+        description: 'x'.repeat(2005),
+        tags: 'not-array',
+        sourceDocument: 'not-object',
+        questions: 'not-array',
+      }),
+    );
+    expect(badTop.valid).toBe(false);
+    const badTopCodes = badTop.errors.map((e) => e.code);
+    expect(badTopCodes).toContain(QUIZ_PARSE_CODES.INVALID_TYPE);
+    expect(badTopCodes).toContain(QUIZ_PARSE_CODES.EMPTY_STRING);
+    expect(badTopCodes).toContain(QUIZ_PARSE_CODES.FIELD_TOO_LONG);
+
+    // Tag item errors + too many tags
+    const badTags = parseQuizJson(
+      JSON.stringify({
+        title: 'T',
+        tags: [123, '   ', 'a'.repeat(55), ...Array.from({ length: 21 }, (_, i) => `t${i}`)],
+        questions: [
+          {
+            type: 'single_choice',
+            prompt: 'P',
+            options: [
+              { id: 'a', text: '1' },
+              { id: 'b', text: '2' },
+            ],
+            correctOptionIds: ['a'],
+          },
+        ],
+      }),
+    );
+    expect(badTags.errors.some((e) => e.code === QUIZ_PARSE_CODES.INVALID_TYPE)).toBe(true);
+    expect(badTags.errors.some((e) => e.code === QUIZ_PARSE_CODES.EMPTY_STRING)).toBe(true);
+    expect(badTags.errors.some((e) => e.code === QUIZ_PARSE_CODES.FIELD_TOO_LONG)).toBe(true);
+    expect(badTags.errors.some((e) => e.code === QUIZ_PARSE_CODES.TOO_MANY_ITEMS)).toBe(true);
+
+    // Detailed question/option/correct/sourceRef errors
+    const badQ = parseQuizJson(
+      JSON.stringify({
+        title: 'T',
+        sourceDocument: { documentId: 'not-uuid' },
+        questions: [
+          'not-object',
+          {
+            id: 'dup',
+            type: 'invalid_type',
+            prompt: '   ',
+            options: 'not-array',
+            correctOptionIds: 'not-array',
+            difficulty: 'extreme',
+            sourceRef: 'not-object',
+          },
+          {
+            id: 'dup',
+            type: 'multiple_choice',
+            prompt: 'x'.repeat(10_005),
+            options: [{ id: 'a', text: '1' }, 'bad-opt', { id: 'a', text: '2' }],
+            correctOptionIds: [123, '  ', 'a', 'a', 'missing'],
+            difficulty: 99,
+            sourceRef: {
+              documentTitle: 'Doc',
+              page: 0,
+            },
+          },
+          {
+            type: 42,
+            prompt: 'P',
+            options: [{ id: 'a', text: 'only one' }],
+            correctOptionIds: ['a'],
+          },
+          {
+            type: 'multiple_choice',
+            prompt: 'P',
+            options: [
+              { id: 'a', text: '1' },
+              { id: 'b', text: '2' },
+            ],
+            correctOptionIds: [],
+          },
+        ],
+      }),
+    );
+    const codes = badQ.errors.map((e) => e.code);
+    expect(codes).toContain(QUIZ_PARSE_CODES.DUPLICATE_QUESTION_ID);
+    expect(codes).toContain(QUIZ_PARSE_CODES.DUPLICATE_OPTION_ID);
+    expect(codes).toContain(QUIZ_PARSE_CODES.DUPLICATE_CORRECT_OPTION_ID);
+    expect(codes).toContain(QUIZ_PARSE_CODES.UNKNOWN_CORRECT_OPTION_ID);
+    expect(codes).toContain(QUIZ_PARSE_CODES.INVALID_ENUM_VALUE);
+    expect(codes).toContain(QUIZ_PARSE_CODES.INVALID_OPTIONS_COUNT);
+    expect(codes).toContain(QUIZ_PARSE_CODES.INVALID_CORRECT_COUNT);
+    expect(codes).toContain(QUIZ_PARSE_CODES.INVALID_PAGE_NUMBER);
+    expect(codes).toContain(QUIZ_PARSE_CODES.INVALID_UUID);
+  });
+
+  it('rejects missing type/options/correctOptionIds and long invalid UUID as INVALID_UUID', () => {
+    const res = parseQuizJson(
+      JSON.stringify({
+        title: 'T',
+        questions: [
+          {
+            prompt: 'P',
+            sourceRef: {
+              documentTitle: 'D',
+              documentId: 'x'.repeat(80),
+            },
+          },
+        ],
+      }),
+    );
+    const codes = res.errors.map((e) => e.code);
+    expect(codes).toContain(QUIZ_PARSE_CODES.MISSING_REQUIRED_FIELD);
+    expect(codes).toContain(QUIZ_PARSE_CODES.INVALID_UUID);
+  });
 });
